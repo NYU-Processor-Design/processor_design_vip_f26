@@ -37,27 +37,50 @@ public:
     //   dvsr = round(f_clk / (256 * hz)) - 1,  f_clk = SYS_CLK_FREQ * 1000000
     //   (10 kHz -> 9, 1 kHz -> 97). Use integer math: round(a / b) = (a + b/2) / b
     void set_freq(uint32_t hz) {
-        (void)hz;   // TODO
+        if (hz == 0)
+            return;
+
+        constexpr uint32_t clock_hz = SYS_CLK_FREQ * 1000000u;
+        if (hz >= clock_hz / RESOLUTION) {
+            io_write(base_, REG_DVSR, 0);
+            return;
+        }
+
+        const uint32_t denominator = RESOLUTION * hz;
+        const uint32_t clocks_per_step = (clock_hz + denominator / 2) / denominator;
+        io_write(base_, REG_DVSR, clocks_per_step - 1);
     }
 
     // Raw duty 0..256 for one channel. Values above 256 are clamped to 256.
     void set_duty_raw(int channel, uint32_t value) {
-        (void)channel; (void)value;   // TODO
+        if (channel < 0 || channel >= CHANNEL_COUNT)
+            return;
+
+        if (value > RESOLUTION)
+            value = RESOLUTION;
+        io_write(base_, REG_DUTY_BASE + channel, value);
     }
 
     // Duty in percent. Clamp to 0..100 first, then convert with rounding:
     //   raw = round(percent * 256 / 100)      (25 % -> 64, 100 % -> 256)
     void set_duty(int channel, int percent) {
-        (void)channel; (void)percent; // TODO
+        if (percent < 0)
+            percent = 0;
+        if (percent > 100)
+            percent = 100;
+        set_duty_raw(channel, (percent * RESOLUTION + 50) / 100);
     }
 
     // Read back the duty register of a channel.
     uint32_t duty_raw(int channel) const {
-        (void)channel;
-        return 0;   // TODO
+        if (channel < 0 || channel >= CHANNEL_COUNT)
+            return 0;
+
+        return io_read(base_, REG_DUTY_BASE + channel);
     }
 
 private:
+    static constexpr int CHANNEL_COUNT = 8;
     uint32_t base_;
 };
 
