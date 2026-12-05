@@ -101,16 +101,198 @@ module fpro_i2c_master (
     localparam logic [2:0] CMD_START = 3'd0, CMD_WR = 3'd1, CMD_RD = 3'd2,
                            CMD_STOP  = 3'd3, CMD_RESTART = 3'd4;
 
-    // TODO: state machine, quarter-period timer, bit counter (0..8),
-    //       transmit / receive shift registers, dout and ack registers,
-    //       registered scl_o / sda_o
+    typedef enum logic [3:0] {
+        ST_IDLE,
+        ST_START1,
+        ST_HOLD,
+        ST_D1,
+        ST_D2,
+        ST_D3,
+        ST_D4,
+        ST_STOP1,
+        ST_STOP2,
+        ST_STOP3,
+        ST_RESTART1,
+        ST_RESTART2
+    } state_t;
 
-    // ---- placeholders so the project compiles: DELETE these as you implement ----
-    assign dout  = '0;
-    assign ack   = 1'b0;
-    assign ready = 1'b1;
-    assign scl_o = 1'b1;
-    assign sda_o = 1'b1;
+    state_t state;
+    logic [15:0] tcnt;
+    logic        half;          // second quarter of a 2-quarter state
+    logic [3:0]  bit_cnt;       // 0..8
+    logic [8:0]  tx;
+    logic [7:0]  rx;
+    logic        is_wr;         // 1 = WR command in progress
+
+    // Clock stretching not required; keep the port so the interface stays fixed.
+    logic unused_scl_i;
+    assign unused_scl_i = scl_i;
+
+    assign ready = (state == ST_IDLE) || (state == ST_HOLD);
+
+    logic tick;
+    assign tick = (tcnt == dvsr) && (state != ST_IDLE) && (state != ST_HOLD);
+
+    always_ff @(posedge clk) begin
+        if (reset) begin
+            state   <= ST_IDLE;
+            tcnt    <= 16'd0;
+            half    <= 1'b0;
+            bit_cnt <= 4'd0;
+            tx      <= 9'd0;
+            rx      <= 8'd0;
+            is_wr   <= 1'b0;
+            dout    <= 8'd0;
+            ack     <= 1'b0;
+            scl_o   <= 1'b1;
+            sda_o   <= 1'b1;
+        end else if (wr_cmd && ready) begin
+            // Accept a new command immediately so READY falls this cycle.
+            tcnt <= 16'd0;
+            half <= 1'b0;
+            unique case (state)
+                ST_IDLE: begin
+                    if (cmd == CMD_START) begin
+                        state <= ST_START1;
+                        scl_o <= 1'b1;
+                        sda_o <= 1'b0;
+                    end
+                end
+                ST_HOLD: begin
+                    unique case (cmd)
+                        CMD_WR: begin
+                            is_wr   <= 1'b1;
+                            tx      <= {din, 1'b1};
+                            bit_cnt <= 4'd0;
+                            state   <= ST_D1;
+                            scl_o   <= 1'b0;
+                            sda_o   <= din[7];
+                        end
+                        CMD_RD: begin
+                            is_wr   <= 1'b0;
+                            tx      <= {8'hFF, din[0]};
+                            bit_cnt <= 4'd0;
+                            rx      <= 8'd0;
+                            state   <= ST_D1;
+                            scl_o   <= 1'b0;
+                            sda_o   <= 1'b1;
+                        end
+                        CMD_STOP: begin
+                            state <= ST_STOP1;
+                            scl_o <= 1'b0;
+                            sda_o <= 1'b0;
+                        end
+                        CMD_RESTART: begin
+                            state <= ST_RESTART1;
+                            scl_o <= 1'b0;
+                            sda_o <= 1'b1;
+                        end
+                        default: ;
+                    endcase
+                end
+                default: ;
+            endcase
+        end else if (state == ST_IDLE || state == ST_HOLD) begin
+            tcnt <= 16'd0;
+        end else if (tick) begin
+            tcnt <= 16'd0;
+            unique case (state)
+                ST_START1: begin
+                    if (!half) begin
+                        half <= 1'b1;
+                    end else begin
+                        half  <= 1'b0;
+                        state <= ST_HOLD;
+                        scl_o <= 1'b0;
+                        sda_o <= 1'b0;
+                    end
+                end
+                ST_D1: begin
+                    state <= ST_D2;
+                    scl_o <= 1'b1;
+                end
+                ST_D2: begin
+                    if (bit_cnt < 4'd8)
+                        rx <= {rx[6:0], sda_i};
+                    else if (is_wr)
+                        ack <= ~sda_i;
+                    state <= ST_D3;
+                end
+                ST_D3: begin
+                    state <= ST_D4;
+                    scl_o <= 1'b0;
+                end
+                ST_D4: begin
+                    if (bit_cnt == 4'd8) begin
+                        if (!is_wr)
+                            dout <= rx;
+                        state <= ST_HOLD;
+                    end else begin
+                        // Next bit index after this update.
+                        // WR: shift the 9-bit frame; RD: keep SDA released for
+                        // bits 0..7 and only drive the ACK/NACK on bit 8 so the
+                        // stored `last` flag does not walk into a data slot.
+                        bit_cnt <= bit_cnt + 4'd1;
+                        if (is_wr) begin
+                            tx    <= {tx[7:0], 1'b1};
+                            sda_o <= tx[7];
+                        end else if (bit_cnt + 4'd1 < 4'd8) begin
+                            sda_o <= 1'b1;
+                        end else begin
+                            sda_o <= tx[0];
+                        end
+                        state <= ST_D1;
+                    end
+                end
+                ST_STOP1: begin
+                    state <= ST_STOP2;
+                    half  <= 1'b0;
+                    scl_o <= 1'b1;
+                    sda_o <= 1'b0;
+                end
+                ST_STOP2: begin
+                    if (!half) begin
+                        half <= 1'b1;
+                    end else begin
+                        half  <= 1'b0;
+                        state <= ST_STOP3;
+                        scl_o <= 1'b1;
+                        sda_o <= 1'b1;
+                    end
+                end
+                ST_STOP3: begin
+                    if (!half) begin
+                        half <= 1'b1;
+                    end else begin
+                        half  <= 1'b0;
+                        state <= ST_IDLE;
+                        scl_o <= 1'b1;
+                        sda_o <= 1'b1;
+                    end
+                end
+                ST_RESTART1: begin
+                    state <= ST_RESTART2;
+                    half  <= 1'b0;
+                    scl_o <= 1'b1;
+                    sda_o <= 1'b1;
+                end
+                ST_RESTART2: begin
+                    if (!half) begin
+                        half <= 1'b1;
+                    end else begin
+                        // Fall into a START (SDA low while SCL high).
+                        half  <= 1'b0;
+                        state <= ST_START1;
+                        scl_o <= 1'b1;
+                        sda_o <= 1'b0;
+                    end
+                end
+                default: ;
+            endcase
+        end else begin
+            tcnt <= tcnt + 16'd1;
+        end
+    end
 endmodule
 
 // ---------------------------------------------------------------------------
@@ -132,15 +314,46 @@ module fpro_i2c (
     input  logic        i2c_scl_i,
     input  logic        i2c_sda_i
 );
-    // TODO: dvsr register (offset 1, reset 62)
+    logic [15:0] dvsr_reg;
+    logic        wr_cmd;
+    logic [7:0]  rx_byte;
+    logic        ack_bit;
+    logic        ready_bit;
 
-    // TODO: instantiate fpro_i2c_master; a write to offset 2 is a command:
-    //       cmd = wr_data[10:8], din = wr_data[7:0]
+    // Silence unused `read` (reads are combinational on addr only).
+    logic unused_read;
+    assign unused_read = read;
 
-    // TODO: read multiplexer: offset 0 = {22'd0, ready, ack, rx_byte}, offset 1 = dvsr
+    assign wr_cmd = cs && write && (addr == 5'd2);
 
-    // ---- placeholders so the project compiles: DELETE these as you implement ----
-    assign rd_data   = '0;
-    assign i2c_scl_o = 1'b1;
-    assign i2c_sda_o = 1'b1;
+    always_ff @(posedge clk) begin
+        if (reset)
+            dvsr_reg <= 16'd62;
+        else if (cs && write && (addr == 5'd1))
+            dvsr_reg <= wr_data[15:0];
+    end
+
+    fpro_i2c_master u_master (
+        .clk(clk),
+        .reset(reset),
+        .dvsr(dvsr_reg),
+        .wr_cmd(wr_cmd),
+        .cmd(wr_data[10:8]),
+        .din(wr_data[7:0]),
+        .dout(rx_byte),
+        .ack(ack_bit),
+        .ready(ready_bit),
+        .scl_o(i2c_scl_o),
+        .sda_o(i2c_sda_o),
+        .scl_i(i2c_scl_i),
+        .sda_i(i2c_sda_i)
+    );
+
+    always_comb begin
+        unique case (addr)
+            5'd0:    rd_data = {22'd0, ready_bit, ack_bit, rx_byte};
+            5'd1:    rd_data = {16'd0, dvsr_reg};
+            default: rd_data = 32'd0;
+        endcase
+    end
 endmodule
