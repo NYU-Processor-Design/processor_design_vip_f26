@@ -116,181 +116,212 @@ module fpro_i2c_master (
         ST_RESTART2
     } state_t;
 
-    state_t state;
-    logic [15:0] tcnt;
-    logic        half;          // second quarter of a 2-quarter state
-    logic [3:0]  bit_cnt;       // 0..8
-    logic [8:0]  tx;
-    logic [7:0]  rx;
-    logic        is_wr;         // 1 = WR command in progress
+    state_t      state_q, state_d;
+    logic [15:0] tcnt_q, tcnt_d;
+    logic        half_q, half_d;        // second quarter of a 2-quarter state
+    logic [3:0]  bit_cnt_q, bit_cnt_d;  // 0..8
+    logic [8:0]  tx_q, tx_d;
+    logic [7:0]  rx_q, rx_d;
+    logic        is_wr_q, is_wr_d;      // 1 = WR command in progress
+    logic [7:0]  dout_d;
+    logic        ack_d;
+    logic        scl_d, sda_d;
 
     // Clock stretching not required; keep the port so the interface stays fixed.
     logic unused_scl_i;
     assign unused_scl_i = scl_i;
 
-    assign ready = (state == ST_IDLE) || (state == ST_HOLD);
+    assign ready = (state_q == ST_IDLE) || (state_q == ST_HOLD);
 
     logic tick;
-    assign tick = (tcnt >= dvsr) && (state != ST_IDLE) && (state != ST_HOLD);
+    assign tick = (tcnt_q >= dvsr) && (state_q != ST_IDLE) && (state_q != ST_HOLD);
 
-    always_ff @(posedge clk) begin
-        if (reset) begin
-            state   <= ST_IDLE;
-            tcnt    <= 16'd0;
-            half    <= 1'b0;
-            bit_cnt <= 4'd0;
-            tx      <= 9'd0;
-            rx      <= 8'd0;
-            is_wr   <= 1'b0;
-            dout    <= 8'd0;
-            ack     <= 1'b0;
-            scl_o   <= 1'b1;
-            sda_o   <= 1'b1;
-        end else if (wr_cmd && ready) begin
+    always_comb begin
+        state_d   = state_q;
+        tcnt_d    = tcnt_q;
+        half_d    = half_q;
+        bit_cnt_d = bit_cnt_q;
+        tx_d      = tx_q;
+        rx_d      = rx_q;
+        is_wr_d   = is_wr_q;
+        dout_d    = dout;
+        ack_d     = ack;
+        scl_d     = scl_o;
+        sda_d     = sda_o;
+
+        if (wr_cmd && ready) begin
             // Accept a new command immediately so READY falls this cycle.
-            tcnt <= 16'd0;
-            half <= 1'b0;
-            unique case (state)
+            tcnt_d = 16'd0;
+            half_d = 1'b0;
+            unique case (state_q)
                 ST_IDLE: begin
                     if (cmd == CMD_START) begin
-                        state <= ST_START1;
-                        scl_o <= 1'b1;
-                        sda_o <= 1'b0;
+                        state_d = ST_START1;
+                        scl_d   = 1'b1;
+                        sda_d   = 1'b0;
                     end
                 end
                 ST_HOLD: begin
                     unique case (cmd)
                         CMD_WR: begin
-                            is_wr   <= 1'b1;
-                            tx      <= {din, 1'b1};
-                            bit_cnt <= 4'd0;
-                            state   <= ST_D1;
-                            scl_o   <= 1'b0;
-                            sda_o   <= din[7];
+                            is_wr_d   = 1'b1;
+                            tx_d      = {din, 1'b1};
+                            bit_cnt_d = 4'd0;
+                            state_d   = ST_D1;
+                            scl_d     = 1'b0;
+                            sda_d     = din[7];
                         end
                         CMD_RD: begin
-                            is_wr   <= 1'b0;
-                            tx      <= {8'hFF, din[0]};
-                            bit_cnt <= 4'd0;
-                            rx      <= 8'd0;
-                            state   <= ST_D1;
-                            scl_o   <= 1'b0;
-                            sda_o   <= 1'b1;
+                            is_wr_d   = 1'b0;
+                            tx_d      = {8'hFF, din[0]};
+                            bit_cnt_d = 4'd0;
+                            rx_d      = 8'd0;
+                            state_d   = ST_D1;
+                            scl_d     = 1'b0;
+                            sda_d     = 1'b1;
                         end
                         CMD_STOP: begin
-                            state <= ST_STOP1;
-                            scl_o <= 1'b0;
-                            sda_o <= 1'b0;
+                            state_d = ST_STOP1;
+                            scl_d   = 1'b0;
+                            sda_d   = 1'b0;
                         end
                         CMD_RESTART: begin
-                            state <= ST_RESTART1;
-                            scl_o <= 1'b0;
-                            sda_o <= 1'b1;
+                            state_d = ST_RESTART1;
+                            scl_d   = 1'b0;
+                            sda_d   = 1'b1;
                         end
                         default: ;
                     endcase
                 end
                 default: ;
             endcase
-        end else if (state == ST_IDLE || state == ST_HOLD) begin
-            tcnt <= 16'd0;
+        end else if (state_q == ST_IDLE || state_q == ST_HOLD) begin
+            tcnt_d = 16'd0;
         end else if (tick) begin
-            tcnt <= 16'd0;
-            unique case (state)
+            tcnt_d = 16'd0;
+            unique case (state_q)
                 ST_START1: begin
-                    if (!half) begin
-                        half <= 1'b1;
+                    if (!half_q) begin
+                        half_d = 1'b1;
                     end else begin
-                        half  <= 1'b0;
-                        state <= ST_HOLD;
-                        scl_o <= 1'b0;
-                        sda_o <= 1'b0;
+                        half_d  = 1'b0;
+                        state_d = ST_HOLD;
+                        scl_d   = 1'b0;
+                        sda_d   = 1'b0;
                     end
                 end
                 ST_D1: begin
-                    state <= ST_D2;
-                    scl_o <= 1'b1;
+                    state_d = ST_D2;
+                    scl_d   = 1'b1;
                 end
                 ST_D2: begin
-                    if (bit_cnt < 4'd8)
-                        rx <= {rx[6:0], sda_i};
-                    else if (is_wr)
-                        ack <= ~sda_i;
-                    state <= ST_D3;
+                    if (bit_cnt_q < 4'd8)
+                        rx_d = {rx_q[6:0], sda_i};
+                    else if (is_wr_q)
+                        ack_d = ~sda_i;
+                    state_d = ST_D3;
                 end
                 ST_D3: begin
-                    state <= ST_D4;
-                    scl_o <= 1'b0;
+                    state_d = ST_D4;
+                    scl_d   = 1'b0;
                 end
                 ST_D4: begin
-                    if (bit_cnt == 4'd8) begin
-                        if (!is_wr)
-                            dout <= rx;
-                        state <= ST_HOLD;
+                    if (bit_cnt_q == 4'd8) begin
+                        if (!is_wr_q)
+                            dout_d = rx_q;
+                        state_d = ST_HOLD;
                     end else begin
                         // Next bit index after this update.
                         // WR: shift the 9-bit frame; RD: keep SDA released for
                         // bits 0..7 and only drive the ACK/NACK on bit 8 so the
                         // stored `last` flag does not walk into a data slot.
-                        bit_cnt <= bit_cnt + 4'd1;
-                        if (is_wr) begin
-                            tx    <= {tx[7:0], 1'b1};
-                            sda_o <= tx[7];
-                        end else if (bit_cnt + 4'd1 < 4'd8) begin
-                            sda_o <= 1'b1;
+                        bit_cnt_d = bit_cnt_q + 4'd1;
+                        if (is_wr_q) begin
+                            tx_d  = {tx_q[7:0], 1'b1};
+                            sda_d = tx_q[7];
+                        end else if (bit_cnt_q + 4'd1 < 4'd8) begin
+                            sda_d = 1'b1;
                         end else begin
-                            sda_o <= tx[0];
+                            sda_d = tx_q[0];
                         end
-                        state <= ST_D1;
+                        state_d = ST_D1;
                     end
                 end
                 ST_STOP1: begin
-                    state <= ST_STOP2;
-                    half  <= 1'b0;
-                    scl_o <= 1'b1;
-                    sda_o <= 1'b0;
+                    state_d = ST_STOP2;
+                    half_d  = 1'b0;
+                    scl_d   = 1'b1;
+                    sda_d   = 1'b0;
                 end
                 ST_STOP2: begin
-                    if (!half) begin
-                        half <= 1'b1;
+                    if (!half_q) begin
+                        half_d = 1'b1;
                     end else begin
-                        half  <= 1'b0;
-                        state <= ST_STOP3;
-                        scl_o <= 1'b1;
-                        sda_o <= 1'b1;
+                        half_d  = 1'b0;
+                        state_d = ST_STOP3;
+                        scl_d   = 1'b1;
+                        sda_d   = 1'b1;
                     end
                 end
                 ST_STOP3: begin
-                    if (!half) begin
-                        half <= 1'b1;
+                    if (!half_q) begin
+                        half_d = 1'b1;
                     end else begin
-                        half  <= 1'b0;
-                        state <= ST_IDLE;
-                        scl_o <= 1'b1;
-                        sda_o <= 1'b1;
+                        half_d  = 1'b0;
+                        state_d = ST_IDLE;
+                        scl_d   = 1'b1;
+                        sda_d   = 1'b1;
                     end
                 end
                 ST_RESTART1: begin
-                    state <= ST_RESTART2;
-                    half  <= 1'b0;
-                    scl_o <= 1'b1;
-                    sda_o <= 1'b1;
+                    state_d = ST_RESTART2;
+                    half_d  = 1'b0;
+                    scl_d   = 1'b1;
+                    sda_d   = 1'b1;
                 end
                 ST_RESTART2: begin
-                    if (!half) begin
-                        half <= 1'b1;
+                    if (!half_q) begin
+                        half_d = 1'b1;
                     end else begin
                         // Fall into a START (SDA low while SCL high).
-                        half  <= 1'b0;
-                        state <= ST_START1;
-                        scl_o <= 1'b1;
-                        sda_o <= 1'b0;
+                        half_d  = 1'b0;
+                        state_d = ST_START1;
+                        scl_d   = 1'b1;
+                        sda_d   = 1'b0;
                     end
                 end
                 default: ;
             endcase
         end else begin
-            tcnt <= tcnt + 16'd1;
+            tcnt_d = tcnt_q + 16'd1;
+        end
+    end
+
+    always_ff @(posedge clk) begin
+        if (reset) begin
+            state_q   <= ST_IDLE;
+            tcnt_q    <= 16'd0;
+            half_q    <= 1'b0;
+            bit_cnt_q <= 4'd0;
+            tx_q      <= 9'd0;
+            rx_q      <= 8'd0;
+            is_wr_q   <= 1'b0;
+            dout      <= 8'd0;
+            ack       <= 1'b0;
+            scl_o     <= 1'b1;
+            sda_o     <= 1'b1;
+        end else begin
+            state_q   <= state_d;
+            tcnt_q    <= tcnt_d;
+            half_q    <= half_d;
+            bit_cnt_q <= bit_cnt_d;
+            tx_q      <= tx_d;
+            rx_q      <= rx_d;
+            is_wr_q   <= is_wr_d;
+            dout      <= dout_d;
+            ack       <= ack_d;
+            scl_o     <= scl_d;
+            sda_o     <= sda_d;
         end
     end
 endmodule
