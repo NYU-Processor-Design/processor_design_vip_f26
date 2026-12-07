@@ -138,11 +138,25 @@ module fpro_mmio_sys #(
     //       .i2c_sda_o  -> i2c_sda_o
     //       .i2c_scl_i  -> i2c_scl_i
     //       .i2c_sda_i  -> i2c_sda_i
-    // Then DELETE the placeholder lines below (they only keep the design
-    // compiling while the core is missing).
-    assign slot_rd[`S4_I2C] = `FPRO_UNUSED_RD;   // placeholder
-    assign i2c_scl_o = 1'b1;                  // placeholder
-    assign i2c_sda_o = 1'b1;                  // placeholder
+    fpro_i2c i2c_slot4 (
+        .clk       (clk),
+        .reset     (reset),
+
+        .cs        (slot_cs[`S4_I2C]),
+        .read      (mmio_rd),
+        .write     (mmio_wr),
+        .addr      (slot_addr),
+        .wr_data   (mmio_wr_data),
+        .rd_data   (slot_rd[`S4_I2C]),
+
+        .i2c_scl_o (i2c_scl_o),
+        .i2c_sda_o (i2c_sda_o),
+        .i2c_scl_i (i2c_scl_i),
+        .i2c_sda_i (i2c_sda_i)
+    );
+
+
+
     // <<< SLOT 4 I2C
 
     // >>> SLOT 5 PWM

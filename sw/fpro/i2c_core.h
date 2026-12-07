@@ -43,29 +43,60 @@ public:
 
     // SCL frequency: dvsr = round(f_clk / (4 * hz)) - 1   (400 kHz -> 15)
     void set_freq(uint32_t hz) {
-        (void)hz;   // TODO
+        if (hz == 0)
+            return;
+
+        uint32_t fclk = SYS_CLK_FREQ * 1000000u;
+        uint32_t denom = 4u * hz;
+
+        uint32_t div = (fclk + denom / 2u) / denom;
+
+        if (div == 0)
+            div = 1;
+
+        io_write(base_, REG_DVSR, div - 1u);
     }
 
     // READY bit of register 0.
-    bool ready() const { return true; }   // TODO
+    bool ready() const {
+        return (io_read(base_, REG_RD) & MASK_READY) != 0;
+    }
 
     // ---- low level: one command each ----
     // Use the private helper command() below for all of them.
-    void start()   { /* TODO */ }
-    void restart() { /* TODO */ }
-    void stop()    { /* TODO */ }
+    void start() {
+        command(CMD_START, 0);
+    }
+
+    void restart() {
+        command(CMD_RESTART, 0);
+    }
+
+    void stop() {
+        command(CMD_STOP, 0);
+    }
 
     // Send one byte; wait until READY; return true if the slave ACKed it.
     bool write_byte(uint8_t b) {
-        (void)b;
-        return false;   // TODO
+        command(CMD_WR, b);
+
+        while (!ready()) {
+        }
+
+        return (io_read(base_, REG_RD) & MASK_ACK) != 0;
     }
 
     // Read one byte; `last` = true makes the master NACK it (the last byte of
     // a read). Wait until READY, then return the byte.
     uint8_t read_byte(bool last) {
-        (void)last;
-        return 0;       // TODO
+        command(CMD_RD, last ? 1u : 0u);
+
+        while (!ready()) {
+        }
+
+        return static_cast<uint8_t>(
+            io_read(base_, REG_RD) & MASK_DATA
+        );
     }
 
     // ---- transactions ----
@@ -73,9 +104,36 @@ public:
     // Return 0 if every byte was ACKed, -1 otherwise. Stop sending at the
     // first NACK, but ALWAYS finish with STOP (and wait until READY) so the
     // bus is released.
-    int write_transaction(uint8_t dev, const uint8_t *data, int n) {
-        (void)dev; (void)data; (void)n;
-        return -1;      // TODO
+    int write_transaction(
+        uint8_t dev,
+        const uint8_t *data,
+        int n
+    ) {
+        int result = 0;
+
+        start();
+
+        // 7-bit address + write bit (0).
+        if (!write_byte(static_cast<uint8_t>(dev << 1))) {
+            result = -1;
+        }
+
+        if (result == 0) {
+            for (int i = 0; i < n; ++i) {
+                if (!write_byte(data[i])) {
+                    result = -1;
+                    break;
+                }
+            }
+        }
+
+        // Always release the bus.
+        stop();
+
+        while (!ready()) {
+        }
+
+        return result;
     }
 
     // The usual "read registers" pattern:
@@ -83,16 +141,70 @@ public:
     // read rn bytes into rdata (the last one with last = true), STOP.
     // Return 0 on success, -1 if any written byte was NACKed (then skip the
     // reading, but still send STOP).
-    int write_read(uint8_t dev, const uint8_t *wdata, int wn, uint8_t *rdata, int rn) {
-        (void)dev; (void)wdata; (void)wn; (void)rdata; (void)rn;
-        return -1;      // TODO
+    int write_read(
+        uint8_t dev,
+        const uint8_t *wdata,
+        int wn,
+        uint8_t *rdata,
+        int rn
+    ) {
+        int result = 0;
+
+        start();
+
+        // Address + WRITE
+        if (!write_byte(static_cast<uint8_t>(dev << 1))) {
+            result = -1;
+        }
+
+        if (result == 0) {
+            for (int i = 0; i < wn; ++i) {
+                if (!write_byte(wdata[i])) {
+                    result = -1;
+                    break;
+                }
+            }
+        }
+
+        if (result == 0) {
+            restart();
+
+            // Address + READ
+            if (!write_byte(
+                    static_cast<uint8_t>((dev << 1) | 1u))) {
+                result = -1;
+            }
+        }
+
+        if (result == 0) {
+            for (int i = 0; i < rn; ++i) {
+                bool last = (i == rn - 1);
+                rdata[i] = read_byte(last);
+            }
+        }
+
+        // Always STOP, including after NACK.
+        stop();
+
+        while (!ready()) {
+        }
+
+        return result;
     }
 
 private:
     // Wait until READY, then write (cmd << 8) | data to register 2.
     void command(int cmd, uint8_t data) {
-        (void)cmd; (void)data;   // TODO
+        while (!ready()) {
+        }
+
+        uint32_t value =
+            (static_cast<uint32_t>(cmd) << 8)
+            | static_cast<uint32_t>(data);
+
+        io_write(base_, REG_CMD, value);
     }
+
     uint32_t base_;
 };
 
