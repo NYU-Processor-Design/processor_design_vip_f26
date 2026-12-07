@@ -101,6 +101,8 @@ module fpro_i2c_master (
     localparam logic [2:0] CMD_START = 3'd0, CMD_WR = 3'd1, CMD_RD = 3'd2,
                            CMD_STOP  = 3'd3, CMD_RESTART = 3'd4;
 
+    localparam logic [3:0] ACK_BIT = 4'd8;
+
     typedef enum logic [3:0] {
         ST_IDLE,
         ST_START1,
@@ -114,15 +116,16 @@ module fpro_i2c_master (
         ST_STOP3,
         ST_RESTART1,
         ST_RESTART2
-    } state_t;
+    } state_e;
 
-    state_t      state_q, state_d;
-    logic [15:0] tcnt_q, tcnt_d;
+    state_e      state_q, state_d;
+    logic [15:0] quarter_cnt_q, quarter_cnt_d;
     logic        half_q, half_d;        // second quarter of a 2-quarter state
     logic [3:0]  bit_cnt_q, bit_cnt_d;  // 0..8
-    logic [8:0]  tx_q, tx_d;
-    logic [7:0]  rx_q, rx_d;
+    logic [7:0]  tx_shift_q, tx_shift_d;
+    logic [7:0]  rx_shift_q, rx_shift_d;
     logic        is_wr_q, is_wr_d;      // 1 = WR command in progress
+    logic        rd_last_q, rd_last_d;  // 1 = NACK the byte being read
     logic [7:0]  dout_d;
     logic        ack_d;
     logic        scl_d, sda_d;
@@ -134,25 +137,26 @@ module fpro_i2c_master (
     assign ready = (state_q == ST_IDLE) || (state_q == ST_HOLD);
 
     logic tick;
-    assign tick = (tcnt_q >= dvsr) && (state_q != ST_IDLE) && (state_q != ST_HOLD);
+    assign tick = (quarter_cnt_q >= dvsr);
 
     always_comb begin
-        state_d   = state_q;
-        tcnt_d    = tcnt_q;
-        half_d    = half_q;
-        bit_cnt_d = bit_cnt_q;
-        tx_d      = tx_q;
-        rx_d      = rx_q;
-        is_wr_d   = is_wr_q;
-        dout_d    = dout;
-        ack_d     = ack;
-        scl_d     = scl_o;
-        sda_d     = sda_o;
+        state_d       = state_q;
+        quarter_cnt_d = quarter_cnt_q;
+        half_d        = half_q;
+        bit_cnt_d     = bit_cnt_q;
+        tx_shift_d    = tx_shift_q;
+        rx_shift_d    = rx_shift_q;
+        is_wr_d       = is_wr_q;
+        rd_last_d     = rd_last_q;
+        dout_d        = dout;
+        ack_d         = ack;
+        scl_d         = scl_o;
+        sda_d         = sda_o;
 
         if (wr_cmd && ready) begin
             // Accept a new command immediately so READY falls this cycle.
-            tcnt_d = 16'd0;
-            half_d = 1'b0;
+            quarter_cnt_d = 16'd0;
+            half_d        = 1'b0;
             unique case (state_q)
                 ST_IDLE: begin
                     if (cmd == CMD_START) begin
@@ -164,18 +168,17 @@ module fpro_i2c_master (
                 ST_HOLD: begin
                     unique case (cmd)
                         CMD_WR: begin
-                            is_wr_d   = 1'b1;
-                            tx_d      = {din, 1'b1};
-                            bit_cnt_d = 4'd0;
-                            state_d   = ST_D1;
-                            scl_d     = 1'b0;
-                            sda_d     = din[7];
+                            is_wr_d    = 1'b1;
+                            tx_shift_d = {din[6:0], 1'b1};
+                            bit_cnt_d  = 4'd0;
+                            state_d    = ST_D1;
+                            scl_d      = 1'b0;
+                            sda_d      = din[7];
                         end
                         CMD_RD: begin
                             is_wr_d   = 1'b0;
-                            tx_d      = {8'hFF, din[0]};
+                            rd_last_d = din[0];
                             bit_cnt_d = 4'd0;
-                            rx_d      = 8'd0;
                             state_d   = ST_D1;
                             scl_d     = 1'b0;
                             sda_d     = 1'b1;
@@ -196,9 +199,9 @@ module fpro_i2c_master (
                 default: ;
             endcase
         end else if (state_q == ST_IDLE || state_q == ST_HOLD) begin
-            tcnt_d = 16'd0;
+            quarter_cnt_d = 16'd0;
         end else if (tick) begin
-            tcnt_d = 16'd0;
+            quarter_cnt_d = 16'd0;
             unique case (state_q)
                 ST_START1: begin
                     if (!half_q) begin
@@ -215,8 +218,8 @@ module fpro_i2c_master (
                     scl_d   = 1'b1;
                 end
                 ST_D2: begin
-                    if (bit_cnt_q < 4'd8)
-                        rx_d = {rx_q[6:0], sda_i};
+                    if (bit_cnt_q < ACK_BIT)
+                        rx_shift_d = {rx_shift_q[6:0], sda_i};
                     else if (is_wr_q)
                         ack_d = ~sda_i;
                     state_d = ST_D3;
@@ -226,30 +229,23 @@ module fpro_i2c_master (
                     scl_d   = 1'b0;
                 end
                 ST_D4: begin
-                    if (bit_cnt_q == 4'd8) begin
+                    if (bit_cnt_q == ACK_BIT) begin
                         if (!is_wr_q)
-                            dout_d = rx_q;
+                            dout_d = rx_shift_q;
                         state_d = ST_HOLD;
                     end else begin
-                        // Next bit index after this update.
-                        // WR: shift the 9-bit frame; RD: keep SDA released for
-                        // bits 0..7 and only drive the ACK/NACK on bit 8 so the
-                        // stored `last` flag does not walk into a data slot.
                         bit_cnt_d = bit_cnt_q + 4'd1;
                         if (is_wr_q) begin
-                            tx_d  = {tx_q[7:0], 1'b1};
-                            sda_d = tx_q[7];
-                        end else if (bit_cnt_q + 4'd1 < 4'd8) begin
-                            sda_d = 1'b1;
-                        end else begin
-                            sda_d = tx_q[0];
+                            tx_shift_d = {tx_shift_q[6:0], 1'b1};
+                            sda_d      = tx_shift_q[7];
+                        end else if (bit_cnt_d == ACK_BIT) begin
+                            sda_d = rd_last_q;
                         end
                         state_d = ST_D1;
                     end
                 end
                 ST_STOP1: begin
                     state_d = ST_STOP2;
-                    half_d  = 1'b0;
                     scl_d   = 1'b1;
                     sda_d   = 1'b0;
                 end
@@ -275,7 +271,6 @@ module fpro_i2c_master (
                 end
                 ST_RESTART1: begin
                     state_d = ST_RESTART2;
-                    half_d  = 1'b0;
                     scl_d   = 1'b1;
                     sda_d   = 1'b1;
                 end
@@ -293,35 +288,37 @@ module fpro_i2c_master (
                 default: ;
             endcase
         end else begin
-            tcnt_d = tcnt_q + 16'd1;
+            quarter_cnt_d = quarter_cnt_q + 16'd1;
         end
     end
 
     always_ff @(posedge clk) begin
         if (reset) begin
-            state_q   <= ST_IDLE;
-            tcnt_q    <= 16'd0;
-            half_q    <= 1'b0;
-            bit_cnt_q <= 4'd0;
-            tx_q      <= 9'd0;
-            rx_q      <= 8'd0;
-            is_wr_q   <= 1'b0;
-            dout      <= 8'd0;
-            ack       <= 1'b0;
-            scl_o     <= 1'b1;
-            sda_o     <= 1'b1;
+            state_q       <= ST_IDLE;
+            quarter_cnt_q <= 16'd0;
+            half_q        <= 1'b0;
+            bit_cnt_q     <= 4'd0;
+            tx_shift_q    <= 8'd0;
+            rx_shift_q    <= 8'd0;
+            is_wr_q       <= 1'b0;
+            rd_last_q     <= 1'b0;
+            dout          <= 8'd0;
+            ack           <= 1'b0;
+            scl_o         <= 1'b1;
+            sda_o         <= 1'b1;
         end else begin
-            state_q   <= state_d;
-            tcnt_q    <= tcnt_d;
-            half_q    <= half_d;
-            bit_cnt_q <= bit_cnt_d;
-            tx_q      <= tx_d;
-            rx_q      <= rx_d;
-            is_wr_q   <= is_wr_d;
-            dout      <= dout_d;
-            ack       <= ack_d;
-            scl_o     <= scl_d;
-            sda_o     <= sda_d;
+            state_q       <= state_d;
+            quarter_cnt_q <= quarter_cnt_d;
+            half_q        <= half_d;
+            bit_cnt_q     <= bit_cnt_d;
+            tx_shift_q    <= tx_shift_d;
+            rx_shift_q    <= rx_shift_d;
+            is_wr_q       <= is_wr_d;
+            rd_last_q     <= rd_last_d;
+            dout          <= dout_d;
+            ack           <= ack_d;
+            scl_o         <= scl_d;
+            sda_o         <= sda_d;
         end
     end
 endmodule
