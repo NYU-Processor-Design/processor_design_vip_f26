@@ -131,7 +131,7 @@ module fpro_i2c_master (
     assign ready = (state == ST_IDLE) || (state == ST_HOLD);
 
     logic tick;
-    assign tick = (tcnt == dvsr) && (state != ST_IDLE) && (state != ST_HOLD);
+    assign tick = (tcnt >= dvsr) && (state != ST_IDLE) && (state != ST_HOLD);
 
     always_ff @(posedge clk) begin
         if (reset) begin
