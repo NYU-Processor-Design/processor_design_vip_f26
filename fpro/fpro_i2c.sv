@@ -129,12 +129,23 @@ module fpro_i2c_master (
     logic [7:0]  dout_d;
     logic        ack_d;
     logic        scl_d, sda_d;
+    logic        sda_meta_q, sda_sync_q;
 
     // Clock stretching not required; keep the port so the interface stays fixed.
     logic unused_scl_i;
     assign unused_scl_i = scl_i;
 
     assign ready = (state_q == ST_IDLE) || (state_q == ST_HOLD);
+
+    always_ff @(posedge clk) begin
+        if (reset) begin
+            sda_meta_q <= 1'b1;
+            sda_sync_q <= 1'b1;
+        end else begin
+            sda_meta_q <= sda_i;
+            sda_sync_q <= sda_meta_q;
+        end
+    end
 
     logic tick;
     assign tick = (quarter_cnt_q >= dvsr);
@@ -219,9 +230,9 @@ module fpro_i2c_master (
                 end
                 ST_D2: begin
                     if (bit_cnt_q < ACK_BIT)
-                        rx_shift_d = {rx_shift_q[6:0], sda_i};
+                        rx_shift_d = {rx_shift_q[6:0], sda_sync_q};
                     else if (is_wr_q)
-                        ack_d = ~sda_i;
+                        ack_d = ~sda_sync_q;
                     state_d = ST_D3;
                 end
                 ST_D3: begin
