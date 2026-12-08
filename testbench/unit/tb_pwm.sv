@@ -47,7 +47,7 @@ module tb_pwm;
         wait_clocks(2 * 512);
         measure(2 * 512);
         for (int c = 0; c < 8; c++) begin
-            int exp_h = (DUTY[c] > 256 ? 256 : DUTY[c]) * 2 * 2;
+            automatic int exp_h = (DUTY[c] > 256 ? 256 : DUTY[c]) * 2 * 2;
             check(high[c] == exp_h, $sformatf("channel %0d, duty %0d: high %0d of 1024 clocks, expected %0d", c, DUTY[c], high[c], exp_h));
         end
 

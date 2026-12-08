@@ -93,17 +93,21 @@ module fpro_mmio_sys #(
     // <<< SLOT 1 UART
 
     // >>> SLOT 2 GPIO
-    // TODO (fpro_gpio): instantiate your fpro_gpio here. Connect the slot interface
-    //   exactly like scratch_slot6 at the bottom of this file, using slot
-    //   number `S2_GPIO for cs and rd_data. Suggested instance name: gpio_slot2
-    //   parameters : .N_IN(`N_BTN+`N_SW), .N_OUT(`N_LED)
-    //   pins       :
-    //       .din        -> gpio_in
-    //       .dout       -> gpio_out
-    // Then DELETE the placeholder lines below (they only keep the design
-    // compiling while the core is missing).
-    assign slot_rd[`S2_GPIO] = `FPRO_UNUSED_RD;   // placeholder
-    assign gpio_out = '0;                     // placeholder
+    fpro_gpio #(
+        .N_IN(`N_BTN+`N_SW),
+        .N_OUT(`N_LED)
+    ) gpio_slot2 (
+        .clk(clk),
+        .reset(reset),
+        .cs(slot_cs[`S2_GPIO]),
+        .read(mmio_rd),
+        .write(mmio_wr),
+        .addr(slot_addr),
+        .wr_data(mmio_wr_data),
+        .rd_data(slot_rd[`S2_GPIO]),
+        .din(gpio_in),
+        .dout(gpio_out)
+    );
     // <<< SLOT 2 GPIO
 
     // >>> SLOT 3 SPI
@@ -125,33 +129,23 @@ module fpro_mmio_sys #(
     // <<< SLOT 3 SPI
 
     // >>> SLOT 4 I2C
-    // TODO (fpro_i2c): instantiate your fpro_i2c here. Connect the slot interface
-    //   exactly like scratch_slot6 at the bottom of this file, using slot
-    //   number `S4_I2C for cs and rd_data. Suggested instance name: i2c_slot4
-    //   parameters : none
-    //   pins       :
-    //       .i2c_scl_o  -> i2c_scl_o
-    //       .i2c_sda_o  -> i2c_sda_o
-    //       .i2c_scl_i  -> i2c_scl_i
-    //       .i2c_sda_i  -> i2c_sda_i
-    // Then DELETE the placeholder lines below (they only keep the design
-    // compiling while the core is missing).
-    assign slot_rd[`S4_I2C] = `FPRO_UNUSED_RD;   // placeholder
-    assign i2c_scl_o = 1'b1;                  // placeholder
-    assign i2c_sda_o = 1'b1;                  // placeholder
+    fpro_i2c i2c_slot4 (
+        .clk(clk), .reset(reset),
+        .cs(slot_cs[`S4_I2C]), .read(mmio_rd), .write(mmio_wr),
+        .addr(slot_addr), .wr_data(mmio_wr_data),
+        .rd_data(slot_rd[`S4_I2C]),
+        .i2c_scl_o(i2c_scl_o),
+        .i2c_sda_o(i2c_sda_o),
+        .i2c_scl_i(i2c_scl_i),
+        .i2c_sda_i(i2c_sda_i));
     // <<< SLOT 4 I2C
 
     // >>> SLOT 5 PWM
-    // TODO (fpro_pwm): instantiate your fpro_pwm here. Connect the slot interface
-    //   exactly like scratch_slot6 at the bottom of this file, using slot
-    //   number `S5_PWM for cs and rd_data. Suggested instance name: pwm_slot5
-    //   parameters : .N(`N_PWM), .CLK_HZ(CLK_HZ)
-    //   pins       :
-    //       .pwm        -> pwm
-    // Then DELETE the placeholder lines below (they only keep the design
-    // compiling while the core is missing).
-    assign slot_rd[`S5_PWM] = `FPRO_UNUSED_RD;   // placeholder
-    assign pwm = '0;                          // placeholder
+    fpro_pwm #(.N(`N_PWM), .CLK_HZ(CLK_HZ)) pwm_slot5 (
+        .clk(clk), .reset(reset),
+        .cs(slot_cs[`S5_PWM]), .read(mmio_rd), .write(mmio_wr),
+        .addr(slot_addr), .wr_data(mmio_wr_data),
+        .rd_data(slot_rd[`S5_PWM]), .pwm(pwm));
     // <<< SLOT 5 PWM
 
     // ---- slot 6 : scratch registers (finished worked example; do not change) ----
