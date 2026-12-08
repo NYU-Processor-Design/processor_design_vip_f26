@@ -152,7 +152,6 @@ module fpro_i2c_master (
 
     always_comb begin
         state_d       = state_q;
-        quarter_cnt_d = quarter_cnt_q;
         half_d        = half_q;
         bit_cnt_d     = bit_cnt_q;
         tx_shift_d    = tx_shift_q;
@@ -164,143 +163,132 @@ module fpro_i2c_master (
         scl_d         = scl_o;
         sda_d         = sda_o;
 
-        if (wr_cmd && ready) begin
-            // Accept a new command immediately so READY falls this cycle.
+        if (ready || tick)
             quarter_cnt_d = 16'd0;
-            half_d        = 1'b0;
-            unique case (state_q)
-                ST_IDLE: begin
-                    if (cmd == CMD_START) begin
-                        state_d = ST_START1;
-                        scl_d   = 1'b1;
-                        sda_d   = 1'b0;
+        else
+            quarter_cnt_d = quarter_cnt_q + 16'd1;
+
+        unique case (state_q)
+            ST_IDLE: if (wr_cmd && cmd == CMD_START) begin
+                state_d = ST_START1;
+                scl_d   = 1'b1;
+                sda_d   = 1'b0;
+            end
+            ST_HOLD: if (wr_cmd) begin
+                unique case (cmd)
+                    CMD_WR: begin
+                        is_wr_d    = 1'b1;
+                        tx_shift_d = {din[6:0], 1'b1};
+                        bit_cnt_d  = 4'd0;
+                        state_d    = ST_D1;
+                        scl_d      = 1'b0;
+                        sda_d      = din[7];
                     end
-                end
-                ST_HOLD: begin
-                    unique case (cmd)
-                        CMD_WR: begin
-                            is_wr_d    = 1'b1;
-                            tx_shift_d = {din[6:0], 1'b1};
-                            bit_cnt_d  = 4'd0;
-                            state_d    = ST_D1;
-                            scl_d      = 1'b0;
-                            sda_d      = din[7];
-                        end
-                        CMD_RD: begin
-                            is_wr_d   = 1'b0;
-                            rd_last_d = din[0];
-                            bit_cnt_d = 4'd0;
-                            state_d   = ST_D1;
-                            scl_d     = 1'b0;
-                            sda_d     = 1'b1;
-                        end
-                        CMD_STOP: begin
-                            state_d = ST_STOP1;
-                            scl_d   = 1'b0;
-                            sda_d   = 1'b0;
-                        end
-                        CMD_RESTART: begin
-                            state_d = ST_RESTART1;
-                            scl_d   = 1'b0;
-                            sda_d   = 1'b1;
-                        end
-                        default: ;
-                    endcase
-                end
-                default: ;
-            endcase
-        end else if (state_q == ST_IDLE || state_q == ST_HOLD) begin
-            quarter_cnt_d = 16'd0;
-        end else if (tick) begin
-            quarter_cnt_d = 16'd0;
-            unique case (state_q)
-                ST_START1: begin
-                    if (!half_q) begin
-                        half_d = 1'b1;
-                    end else begin
-                        half_d  = 1'b0;
-                        state_d = ST_HOLD;
+                    CMD_RD: begin
+                        is_wr_d   = 1'b0;
+                        rd_last_d = din[0];
+                        bit_cnt_d = 4'd0;
+                        state_d   = ST_D1;
+                        scl_d     = 1'b0;
+                        sda_d     = 1'b1;
+                    end
+                    CMD_STOP: begin
+                        state_d = ST_STOP1;
                         scl_d   = 1'b0;
                         sda_d   = 1'b0;
                     end
-                end
-                ST_D1: begin
-                    state_d = ST_D2;
-                    scl_d   = 1'b1;
-                end
-                ST_D2: begin
-                    if (bit_cnt_q < ACK_BIT)
-                        rx_shift_d = {rx_shift_q[6:0], sda_sync_q};
-                    else if (is_wr_q)
-                        ack_d = ~sda_sync_q;
-                    state_d = ST_D3;
-                end
-                ST_D3: begin
-                    state_d = ST_D4;
-                    scl_d   = 1'b0;
-                end
-                ST_D4: begin
-                    if (bit_cnt_q == ACK_BIT) begin
-                        if (!is_wr_q)
-                            dout_d = rx_shift_q;
-                        state_d = ST_HOLD;
-                    end else begin
-                        bit_cnt_d = bit_cnt_q + 4'd1;
-                        if (is_wr_q) begin
-                            tx_shift_d = {tx_shift_q[6:0], 1'b1};
-                            sda_d      = tx_shift_q[7];
-                        end else if (bit_cnt_d == ACK_BIT) begin
-                            sda_d = rd_last_q;
-                        end
-                        state_d = ST_D1;
+                    CMD_RESTART: begin
+                        state_d = ST_RESTART1;
+                        scl_d   = 1'b0;
+                        sda_d   = 1'b1;
                     end
-                end
-                ST_STOP1: begin
-                    state_d = ST_STOP2;
-                    scl_d   = 1'b1;
+                    default: ;
+                endcase
+            end
+            ST_START1: if (tick) begin
+                if (!half_q) begin
+                    half_d = 1'b1;
+                end else begin
+                    half_d  = 1'b0;
+                    state_d = ST_HOLD;
+                    scl_d   = 1'b0;
                     sda_d   = 1'b0;
                 end
-                ST_STOP2: begin
-                    if (!half_q) begin
-                        half_d = 1'b1;
-                    end else begin
-                        half_d  = 1'b0;
-                        state_d = ST_STOP3;
-                        scl_d   = 1'b1;
-                        sda_d   = 1'b1;
+            end
+            ST_D1: if (tick) begin
+                state_d = ST_D2;
+                scl_d   = 1'b1;
+            end
+            ST_D2: if (tick) begin
+                if (bit_cnt_q < ACK_BIT)
+                    rx_shift_d = {rx_shift_q[6:0], sda_sync_q};
+                else if (is_wr_q)
+                    ack_d = ~sda_sync_q;
+                state_d = ST_D3;
+            end
+            ST_D3: if (tick) begin
+                state_d = ST_D4;
+                scl_d   = 1'b0;
+            end
+            ST_D4: if (tick) begin
+                if (bit_cnt_q == ACK_BIT) begin
+                    if (!is_wr_q)
+                        dout_d = rx_shift_q;
+                    state_d = ST_HOLD;
+                end else begin
+                    bit_cnt_d = bit_cnt_q + 4'd1;
+                    if (is_wr_q) begin
+                        tx_shift_d = {tx_shift_q[6:0], 1'b1};
+                        sda_d      = tx_shift_q[7];
+                    end else if (bit_cnt_d == ACK_BIT) begin
+                        sda_d = rd_last_q;
                     end
+                    state_d = ST_D1;
                 end
-                ST_STOP3: begin
-                    if (!half_q) begin
-                        half_d = 1'b1;
-                    end else begin
-                        half_d  = 1'b0;
-                        state_d = ST_IDLE;
-                        scl_d   = 1'b1;
-                        sda_d   = 1'b1;
-                    end
-                end
-                ST_RESTART1: begin
-                    state_d = ST_RESTART2;
+            end
+            ST_STOP1: if (tick) begin
+                state_d = ST_STOP2;
+                scl_d   = 1'b1;
+                sda_d   = 1'b0;
+            end
+            ST_STOP2: if (tick) begin
+                if (!half_q) begin
+                    half_d = 1'b1;
+                end else begin
+                    half_d  = 1'b0;
+                    state_d = ST_STOP3;
                     scl_d   = 1'b1;
                     sda_d   = 1'b1;
                 end
-                ST_RESTART2: begin
-                    if (!half_q) begin
-                        half_d = 1'b1;
-                    end else begin
-                        // Fall into a START (SDA low while SCL high).
-                        half_d  = 1'b0;
-                        state_d = ST_START1;
-                        scl_d   = 1'b1;
-                        sda_d   = 1'b0;
-                    end
+            end
+            ST_STOP3: if (tick) begin
+                if (!half_q) begin
+                    half_d = 1'b1;
+                end else begin
+                    half_d  = 1'b0;
+                    state_d = ST_IDLE;
+                    scl_d   = 1'b1;
+                    sda_d   = 1'b1;
                 end
-                default: ;
-            endcase
-        end else begin
-            quarter_cnt_d = quarter_cnt_q + 16'd1;
-        end
+            end
+            ST_RESTART1: if (tick) begin
+                state_d = ST_RESTART2;
+                scl_d   = 1'b1;
+                sda_d   = 1'b1;
+            end
+            ST_RESTART2: if (tick) begin
+                if (!half_q) begin
+                    half_d = 1'b1;
+                end else begin
+                    // Fall into a START (SDA low while SCL high).
+                    half_d  = 1'b0;
+                    state_d = ST_START1;
+                    scl_d   = 1'b1;
+                    sda_d   = 1'b0;
+                end
+            end
+            default: ;
+        endcase
     end
 
     always_ff @(posedge clk) begin
