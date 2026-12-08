@@ -26,7 +26,7 @@ module tb_i2c;
     int      n_bitpulse = 0, bad_pulse = 0, exp_high = 0;
     always @(posedge scl) t_rise = $realtime;
     always @(negedge scl) if (exp_high != 0) begin
-        realtime w = $realtime - t_rise;
+        automatic realtime w = $realtime - t_rise;
         if (w == exp_high * CLK_NS) n_bitpulse++;
         else if (w < 2 * exp_high * CLK_NS) bad_pulse++;
     end
