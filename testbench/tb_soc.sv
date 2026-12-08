@@ -84,7 +84,7 @@ module tb_soc;
     int n_term = 0, n_lines = 0;
     initial begin : uart_monitor
         logic [7:0] ch;
-        #5000;
+        wait (!reset);
         forever begin
             @(negedge uart_tx);
             #(BIT_NS/2);
