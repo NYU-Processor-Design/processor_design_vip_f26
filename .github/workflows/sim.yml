@@ -48,4 +48,4 @@ jobs:
           apt-get install -y --no-install-recommends gcc-riscv64-unknown-elf binutils-riscv64-unknown-elf python3
 
       - name: Peripheral verification
-        run: sw/check_all.sh gpio pwm i2c
+        run: sw/check_all.sh gpio pwm i2c uart
