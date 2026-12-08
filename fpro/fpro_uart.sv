@@ -9,7 +9,7 @@
 // verilator lint_off DECLFILENAME
 
 // asynchronous FIFO head, with one extra pointer bit to distinguish full
-// W and AW must be positive; the depth is a power of two
+// W must be positive; AW is 1..30 so the power-of-two depth fits a signed int
 module fpro_fifo #(
     parameter int W  = 8,
     parameter int AW = 4
@@ -23,33 +23,40 @@ module fpro_fifo #(
     output logic         empty,
     output logic         full
 );
-    // storage stays unreset so synthesis can infer distributed RAM
-    logic [W-1:0] memory [0:(2**AW)-1];
-    logic [AW:0] write_ptr, read_ptr;
+    // reject invalid dimensions before elaborating storage and pointer slices
+    if (W <= 0) begin : invalid_width
+        $fatal(1, "fpro_fifo: W must be positive");
+    end else if (AW < 1 || AW > 30) begin : invalid_depth
+        $fatal(1, "fpro_fifo: AW must be in 1..30");
+    end else begin : fifo
+        // storage stays unreset so synthesis can infer distributed RAM
+        logic [W-1:0] memory [0:(2**AW)-1];
+        logic [AW:0] write_ptr, read_ptr;
 
-    // the head is valid only while the FIFO is nonempty
-    always_comb begin
-        empty = write_ptr == read_ptr;
-        full = (write_ptr[AW] != read_ptr[AW]) &&
-               (write_ptr[AW-1:0] == read_ptr[AW-1:0]);
-        rdata = memory[read_ptr[AW-1:0]];
-    end
+        // the head is valid only while the FIFO is nonempty
+        always_comb begin
+            empty = write_ptr == read_ptr;
+            full = (write_ptr[AW] != read_ptr[AW]) &&
+                   (write_ptr[AW-1:0] == read_ptr[AW-1:0]);
+            rdata = memory[read_ptr[AW-1:0]];
+        end
 
-    // qualify each operation against the occupancy before this clock edge
-    always_ff @(posedge clk) begin
-        // reset discards all entries without clearing storage
-        if (reset) begin
-            write_ptr <= '0;
-            read_ptr <= '0;
-        end else begin
-            // a full FIFO rejects a push even when a pop occurs together
-            if (wr && !full) begin
-                memory[write_ptr[AW-1:0]] <= wdata;
-                write_ptr <= write_ptr + 1'b1;
-            end
-            // an empty FIFO rejects a pop even when a push occurs together
-            if (rd && !empty) begin
-                read_ptr <= read_ptr + 1'b1;
+        // qualify each operation against the occupancy before this clock edge
+        always_ff @(posedge clk) begin
+            // reset discards all entries without clearing storage
+            if (reset) begin
+                write_ptr <= '0;
+                read_ptr <= '0;
+            end else begin
+                // a full FIFO rejects a push even when a pop occurs together
+                if (wr && !full) begin
+                    memory[write_ptr[AW-1:0]] <= wdata;
+                    write_ptr <= write_ptr + 1'b1;
+                end
+                // an empty FIFO rejects a pop even when a push occurs together
+                if (rd && !empty) begin
+                    read_ptr <= read_ptr + 1'b1;
+                end
             end
         end
     end
@@ -282,13 +289,22 @@ module fpro_uart #(
     input  logic        rx,
     output logic        tx
 );
-    // rounded reset divisor: 162 at 25 MHz and 9600 baud
-    localparam logic [10:0] DVSR_INIT = 11'((CLK_HZ + 8*BAUD) / (16*BAUD) - 1);
+    // widen operands before rounding and guard nonpositive baud before division
+    localparam longint TICK_CLOCKS = (BAUD > 0) ?
+        (longint'(CLK_HZ) + 8*longint'(BAUD)) / (16*longint'(BAUD)) : 0;
+    localparam logic [10:0] DVSR_INIT = 11'(TICK_CLOCKS - 1);
     logic [10:0] dvsr, tick_count;
     logic tick, set_divisor, push_tx, pop_rx;
     logic [7:0] rx_byte, rx_head, tx_head;
     logic rx_done, rx_empty, tx_full, tx_empty, tx_pop;
     logic unused_rx_full, unused_inputs;
+
+    // reject invalid rates before the reset divisor can truncate or wrap
+    if (CLK_HZ <= 0 || BAUD <= 0) begin : invalid_rate
+        $fatal(1, "fpro_uart: CLK_HZ and BAUD must be positive");
+    end else if (TICK_CLOCKS < 1 || TICK_CLOCKS > 2048) begin : invalid_divisor
+        $fatal(1, "fpro_uart: rounded clocks per tick must be in 1..2048");
+    end
 
     // only selected writes affect registers or FIFO occupancy
     always_comb begin

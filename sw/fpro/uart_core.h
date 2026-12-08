@@ -18,7 +18,9 @@ public:
     enum { MASK_DATA = 0xFF, MASK_RX_EMPTY = 0x100, MASK_TX_FULL = 0x200 };
     constexpr explicit UartCore(uint32_t base) : base_(base) {}
 
-    // round to the nearest tick period and clamp to the 11-bit divisor range
+    // choose the nearest tick period within the 11-bit divisor range
+    // at 25 MHz, requesting 115200 baud yields about 111607 baud
+    // link margin also depends on the peer's rate and receiver sampling
     void set_baud_rate(uint32_t baud) {
         // a zero baud request preserves the current setting
         if (baud == 0) return;
