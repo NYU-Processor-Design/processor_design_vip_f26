@@ -1,4 +1,4 @@
-name: Lint and Level 1 Tests
+name: CPU and Peripheral Verification
 
 on:
   push:
