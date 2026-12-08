@@ -3,11 +3,13 @@
 // 2 queues wr_data[7:0], and 3 removes the RX head; other reads return zero
 // reads have no side effects; writes require cs; full writes and empty pops drop
 // each serial bit spans 16 ticks, with one tick per dvsr + 1 clocks
+// change the divisor only with RX and TX idle; writes restart the divider
 
 // helper modules share this assignment's required source file
 // verilator lint_off DECLFILENAME
 
 // asynchronous FIFO head, with one extra pointer bit to distinguish full
+// W and AW must be positive; the depth is a power of two
 module fpro_fifo #(
     parameter int W  = 8,
     parameter int AW = 4
@@ -263,6 +265,7 @@ endmodule
 // verilator lint_on DECLFILENAME
 
 // connect the FPro registers, divider, FIFOs, and serial engines
+// CLK_HZ and BAUD must be positive; rounded clocks per tick must fit 1..2048
 module fpro_uart #(
     parameter int CLK_HZ  = 25_000_000,
     parameter int BAUD    = 9600,

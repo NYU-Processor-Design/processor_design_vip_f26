@@ -10,6 +10,7 @@
 #include "fpro_io.h"
 
 // retain the slot address without runtime initialization
+// callers serialize MMIO access and configure baud only with RX and TX idle
 class UartCore {
 public:
     // register offsets and status fields
@@ -32,7 +33,7 @@ public:
         io_write(base_, REG_DVSR, ticks - 1u);
     }
 
-    // read the current TX FIFO status
+    // report FIFO fullness, not completion of the byte on the serial line
     bool tx_full() const {
         return (io_read(base_, REG_RD) & MASK_TX_FULL) != 0;
     }
