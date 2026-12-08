@@ -87,15 +87,67 @@ module fpro_spi_engine (
     output logic        mosi,
     input  logic        miso
 );
-    // TODO: state machine (IDLE, P0, P1), half-period counter, bit counter,
-    //       shift registers; sclk / mosi / ready from the state
+    
+    logic [7:0] tx_shift;
+    logic [7:0] rx_shift;
+    enum logic [1:0] {IDLE, P0, P1} state;
+    assign sclk = (state == IDLE) ? cpol :
+              (state == P0)   ? (cpol ^ cpha) :
+                                ~(cpol ^ cpha);  // P1
+    logic [2:0] bit_count;
+    logic [15:0] half_period_counter;
+    assign ready = (state == IDLE);
+    assign mosi = tx_shift[7];
 
-    // ---- placeholders so the project compiles: DELETE these as you implement ----
-    assign dout  = '0;
-    assign ready = 1'b1;
-    assign done  = 1'b0;
-    assign sclk  = cpol;
-    assign mosi  = 1'b1;
+    always_ff @(posedge clk) begin 
+        done<=0;
+        if (reset) begin
+            state <= IDLE;
+            bit_count<=0;
+            half_period_counter<=0;
+            tx_shift<=0;
+            rx_shift<=0;
+            dout<=0;
+           
+        end else begin
+            case (state)
+            IDLE: if (start) begin 
+                state<=P0;
+                tx_shift<=din;
+                half_period_counter<=0;
+                bit_count<=0;
+            end
+
+            P0: begin
+                if (half_period_counter!= dvsr) half_period_counter <= half_period_counter+1;
+                else begin
+                    rx_shift <= {rx_shift[6:0], miso};
+                    half_period_counter<=0;
+                    state<=P1;
+                end
+            end
+
+            P1: begin
+                if (half_period_counter!= dvsr) half_period_counter <= half_period_counter+1;
+                else if (bit_count==7) begin
+                    dout <= rx_shift;
+                    done<=1'b1;
+                    bit_count<=0;
+                    state <= IDLE;
+                end else begin
+                    bit_count <= bit_count+1;
+                    tx_shift<= {tx_shift[6:0], 1'b0};
+                    half_period_counter<=0;
+                    state<=P0;
+                end
+            end
+            default: begin
+                state <= IDLE;
+            end
+            endcase
+        end
+    end
+
 endmodule
 
 // ---------------------------------------------------------------------------
@@ -119,17 +171,52 @@ module fpro_spi #(
     input  logic            spi_miso,
     output logic [N_SS-1:0] spi_ss_n
 );
-    // TODO: write decoding for offsets 1, 2, 3
+    
+    logic [17:0] ctrl_reg;
+    always_ff @(posedge clk) begin
+        if (reset) begin
+            spi_ss_n <= '1;
+            ctrl_reg <= 18'd12;
+        end else if (cs && write) begin
+            case (addr)
+                5'd1: spi_ss_n <= wr_data[N_SS-1:0];
+                5'd3: ctrl_reg <= wr_data[17:0];
+                default: ;
+            endcase
+        end
+    end
 
-    // TODO: ss_n register (reset all 1s) and CTRL register (reset dvsr = 12, CPOL = CPHA = 0)
+    always_comb begin
+        rd_data = '0;
+        if (cs && read) begin
+            case (addr)
+                5'd0: rd_data = {23'b0, ready, dout};
+                5'd1: rd_data = {{(32-N_SS){1'b0}}, spi_ss_n};
+                5'd3: rd_data = {14'b0, ctrl_reg};
+                default: rd_data = '0;
+            endcase
+        end
+    end
 
-    // TODO: instantiate fpro_spi_engine; a write to offset 2 is its start pulse
+    logic       start;
+    logic       ready;
+    logic [7:0] dout;
+    assign start = cs && write && (addr == 5'd2) && ready;
+    
+    fpro_spi_engine spi_engine (
+        .clk   (clk),
+        .reset (reset),
+        .dvsr  (ctrl_reg[15:0]),
+        .cpol  (ctrl_reg[16]),
+        .cpha  (ctrl_reg[17]),
+        .start (start),
+        .din   (wr_data[7:0]),
+        .dout  (dout),
+        .ready (ready),
+        .done  (),
+        .sclk  (spi_sclk),
+        .mosi  (spi_mosi),
+        .miso  (spi_miso)
+    );
 
-    // TODO: read multiplexer
-
-    // ---- placeholders so the project compiles: DELETE these as you implement ----
-    assign rd_data  = '0;
-    assign spi_sclk = 1'b0;
-    assign spi_mosi = 1'b1;
-    assign spi_ss_n = '1;
 endmodule

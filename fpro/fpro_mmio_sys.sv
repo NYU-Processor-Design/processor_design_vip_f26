@@ -111,21 +111,20 @@ module fpro_mmio_sys #(
     // <<< SLOT 2 GPIO
 
     // >>> SLOT 3 SPI
-    // TODO (fpro_spi): instantiate your fpro_spi here. Connect the slot interface
-    //   exactly like scratch_slot6 at the bottom of this file, using slot
-    //   number `S3_SPI for cs and rd_data. Suggested instance name: spi_slot3
-    //   parameters : .N_SS(`N_SPI_SS)
-    //   pins       :
-    //       .spi_sclk   -> spi_sclk
-    //       .spi_mosi   -> spi_mosi
-    //       .spi_miso   -> spi_miso
-    //       .spi_ss_n   -> spi_ss_n
-    // Then DELETE the placeholder lines below (they only keep the design
-    // compiling while the core is missing).
-    assign slot_rd[`S3_SPI] = `FPRO_UNUSED_RD;   // placeholder
-    assign spi_sclk = 1'b0;                   // placeholder
-    assign spi_mosi = 1'b1;                   // placeholder
-    assign spi_ss_n = '1;                     // placeholder
+    fpro_spi #(.N_SS(`N_SPI_SS)) spi_slot3 (
+        .clk(clk),
+        .reset(reset),
+        .cs(slot_cs[`S3_SPI]),
+        .read(mmio_rd),
+        .write(mmio_wr),
+        .addr(slot_addr),
+        .wr_data(mmio_wr_data),
+        .rd_data(slot_rd[`S3_SPI]),
+        .spi_sclk(spi_sclk),
+        .spi_mosi(spi_mosi),
+        .spi_miso(spi_miso),
+        .spi_ss_n(spi_ss_n)
+    );
     // <<< SLOT 3 SPI
 
     // >>> SLOT 4 I2C
