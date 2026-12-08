@@ -178,7 +178,7 @@ module fpro_i2c_master (
                 unique case (cmd)
                     CMD_WR: begin
                         is_wr_d    = 1'b1;
-                        tx_shift_d = {din[6:0], 1'b1};
+                        tx_shift_d = din;
                         bit_cnt_d  = 4'd0;
                         state_d    = ST_D1;
                         scl_d      = 1'b0;
@@ -236,13 +236,12 @@ module fpro_i2c_master (
                         dout_d = rx_shift_q;
                     state_d = ST_HOLD;
                 end else begin
-                    bit_cnt_d = bit_cnt_q + 4'd1;
-                    if (is_wr_q) begin
-                        tx_shift_d = {tx_shift_q[6:0], 1'b1};
-                        sda_d      = tx_shift_q[7];
-                    end else if (bit_cnt_d == ACK_BIT) begin
-                        sda_d = rd_last_q;
-                    end
+                    bit_cnt_d  = bit_cnt_q + 4'd1;
+                    tx_shift_d = {tx_shift_q[6:0], 1'b0};
+                    if (bit_cnt_d == ACK_BIT)
+                        sda_d = is_wr_q ? 1'b1 : rd_last_q;
+                    else if (is_wr_q)
+                        sda_d = tx_shift_d[7];
                     state_d = ST_D1;
                 end
             end
