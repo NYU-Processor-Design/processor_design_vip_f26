@@ -145,16 +145,11 @@ module fpro_mmio_sys #(
     // <<< SLOT 4 I2C
 
     // >>> SLOT 5 PWM
-    // TODO (fpro_pwm): instantiate your fpro_pwm here. Connect the slot interface
-    //   exactly like scratch_slot6 at the bottom of this file, using slot
-    //   number `S5_PWM for cs and rd_data. Suggested instance name: pwm_slot5
-    //   parameters : .N(`N_PWM), .CLK_HZ(CLK_HZ)
-    //   pins       :
-    //       .pwm        -> pwm
-    // Then DELETE the placeholder lines below (they only keep the design
-    // compiling while the core is missing).
-    assign slot_rd[`S5_PWM] = `FPRO_UNUSED_RD;   // placeholder
-    assign pwm = '0;                          // placeholder
+    fpro_pwm #(.N(`N_PWM), .CLK_HZ(CLK_HZ)) pwm_slot5 (
+        .clk(clk), .reset(reset),
+        .cs(slot_cs[`S5_PWM]), .read(mmio_rd), .write(mmio_wr),
+        .addr(slot_addr), .wr_data(mmio_wr_data),
+        .rd_data(slot_rd[`S5_PWM]), .pwm(pwm));
     // <<< SLOT 5 PWM
 
     // ---- slot 6 : scratch registers (finished worked example; do not change) ----

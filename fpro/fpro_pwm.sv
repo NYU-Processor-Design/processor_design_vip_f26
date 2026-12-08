@@ -74,12 +74,21 @@ module fpro_pwm_chan (
     output logic [8:0] duty,              // the value software wrote (for read-back)
     output logic       pwm_out
 );
-    // TODO: written duty register, active duty register (copied at period_start),
-    //       registered comparison  count < active
+    logic [8:0] active_duty;
 
-    // ---- placeholders so the project compiles: DELETE these as you implement ----
-    assign duty    = '0;
-    assign pwm_out = 1'b0;
+    always_ff @(posedge clk) begin
+        if (reset) begin
+            duty        <= '0;
+            active_duty <= '0;
+            pwm_out     <= 1'b0;
+        end else begin
+            if (wr_duty)
+                duty <= duty_in;
+            if (period_start)
+                active_duty <= duty;
+            pwm_out <= {1'b0, count} < (period_start ? duty : active_duty);
+        end
+    end
 endmodule
 
 // ---------------------------------------------------------------------------
@@ -104,15 +113,52 @@ module fpro_pwm #(
     // reset value of the prescaler: ~1 kHz PWM frequency
     localparam logic [31:0] DVSR_INIT = 32'((CLK_HZ + 128_000) / 256_000 - 1);
 
-    // TODO: dvsr register (offset 0)
+    logic [31:0] dvsr, prescale_count;
+    logic [7:0] count, next_count;
+    logic step, period_start;
+    logic [8:0] channel_duty [N];
 
-    // TODO: prescaler (R1) and the shared 8-bit counter; period_start pulse
+    always_comb begin
+        step = prescale_count >= dvsr;
+        next_count = step ? count + 8'd1 : count;
+        period_start = step && (count == 8'hff);
+    end
 
-    // TODO: N x fpro_pwm_chan in a generate loop
+    always_ff @(posedge clk) begin
+        if (reset) begin
+            dvsr           <= DVSR_INIT;
+            prescale_count <= '0;
+            count          <= '0;
+        end else begin
+            if (cs && write && (addr == 5'd0))
+                dvsr <= wr_data;
 
-    // TODO: read multiplexer (offset 0 and offsets 16 .. 16+N-1)
+            prescale_count <= step ? 32'd0 : prescale_count + 32'd1;
+            count          <= next_count;
+        end
+    end
 
-    // ---- placeholders so the project compiles: DELETE these as you implement ----
-    assign rd_data = '0;
-    assign pwm     = '0;
+    for (genvar i = 0; i < N; i++) begin : g_ch
+        fpro_pwm_chan channel (
+            .clk(clk),
+            .reset(reset),
+            .wr_duty(cs && write && (addr == 5'(16 + i))),
+            .duty_in(wr_data[8:0]),
+            .period_start(period_start),
+            // Register the output on the same edge that updates the counter.
+            .count(next_count),
+            .duty(channel_duty[i]),
+            .pwm_out(pwm[i])
+        );
+    end
+
+    always_comb begin
+        rd_data = '0;
+        if (addr == 5'd0)
+            rd_data = dvsr;
+        for (int i = 0; i < N; i++) begin
+            if (addr == 5'(16 + i))
+                rd_data = {23'd0, channel_duty[i]};
+        end
+    end
 endmodule
