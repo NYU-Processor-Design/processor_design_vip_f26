@@ -186,6 +186,9 @@ module fpro_spi #(
         end
     end
 
+    logic       start;
+    logic       ready;
+    logic [7:0] dout;
     always_comb begin
         rd_data = '0;
         if (cs && read) begin
@@ -198,9 +201,6 @@ module fpro_spi #(
         end
     end
 
-    logic       start;
-    logic       ready;
-    logic [7:0] dout;
     assign start = cs && write && (addr == 5'd2) && ready;
     
     fpro_spi_engine spi_engine (
