@@ -42,31 +42,56 @@ public:
 
     // SCLK frequency: dvsr = round(f_clk / (2 * hz)) - 1, f_clk = SYS_CLK_FREQ * 1000000.
     // Keep CPOL/CPHA as they are.  (1 MHz -> dvsr = 12)
-    void set_freq(uint32_t hz) {
-        (void)hz;   // TODO
-    }
+void set_freq(uint32_t hz) {
+    if (hz == 0) return;
 
-    // Choose the SPI mode (cpol, cpha each 0 or 1). Keep dvsr as it is.
-    void set_mode(int cpol, int cpha) {
-        (void)cpol; (void)cpha;   // TODO
-    }
+    const uint32_t clock_hz = SYS_CLK_FREQ * 1000000u;
+    if (hz > clock_hz / 2u) hz = clock_hz / 2u;
 
-    // Slave select: drive ss_n[n] low (select) / high (deselect); leave the
-    // other lines unchanged.
-    void select(int n)   { (void)n; }   // TODO
-    void deselect(int n) { (void)n; }   // TODO
-    void deselect_all()  { }            // TODO
+    // Round clock_hz / (2 * hz) to the nearest whole clock.
+    const uint32_t half_period = (clock_hz + hz) / (2u * hz);
+    uint32_t dvsr = half_period - 1u;
+    if (dvsr > 0xFFFFu) dvsr = 0xFFFFu;
 
-    // READY bit of register 0.
-    bool ready() const { return true; } // TODO
+    ctrl_ = (ctrl_ & ~0xFFFFu) | dvsr;
+    io_write(base_, REG_CTRL, ctrl_);
+}
 
-    // One full-duplex byte: wait until ready, write `out` to register 2
-    // (starts the transfer), wait until ready again, return the received byte.
-    uint8_t transfer(uint8_t out) {
-        (void)out;
-        return 0;   // TODO
-    }
+void set_mode(int cpol, int cpha) {
+    const uint32_t mode_mask = (1u << CPOL_BIT) | (1u << CPHA_BIT);
+    ctrl_ = (ctrl_ & ~mode_mask)
+          | ((static_cast<uint32_t>(cpol) & 1u) << CPOL_BIT)
+          | ((static_cast<uint32_t>(cpha) & 1u) << CPHA_BIT);
+    io_write(base_, REG_CTRL, ctrl_);
+}
 
+void select(int n) {
+    if (n < 0 || n >= 2) return;
+    ss_ &= ~(1u << n);
+    io_write(base_, REG_SS, ss_);
+}
+
+void deselect(int n) {
+    if (n < 0 || n >= 2) return;
+    ss_ |= 1u << n;
+    io_write(base_, REG_SS, ss_);
+}
+
+void deselect_all() {
+    ss_ = 0xFFFFFFFFu;
+    io_write(base_, REG_SS, ss_);
+}
+
+bool ready() const {
+    return (io_read(base_, REG_RD) & MASK_READY) != 0;
+}
+
+uint8_t transfer(uint8_t out) {
+    while (!ready()) {}
+    io_write(base_, REG_WR, out);
+    while (!ready()) {}
+    return static_cast<uint8_t>(io_read(base_, REG_RD) & MASK_DATA);
+}
 private:
     uint32_t base_;
     uint32_t ctrl_;     // last value written to CTRL (offset 3)
