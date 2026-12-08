@@ -11,4 +11,9 @@ ROOT=$HERE/..
 OUT=${OUT:-$ROOT/build}
 OUT="$OUT" "$HERE/build.sh" "$@" > /dev/null 2>&1
 verilator_build tb "$OUT/sim_core" "${RTL_SRCS[@]}" "$ROOT/testbench/tb_risc_v.sv"
-"$OUT/sim_core/Vtb" +IMEM="$OUT/instr.mem" +DMEM="$OUT/data.mem" | grep -E 'PASS|FAIL|TIMEOUT'
+if ! res=$("$OUT/sim_core/Vtb" +IMEM="$OUT/instr.mem" +DMEM="$OUT/data.mem" 2>&1); then
+    printf '%s\n' "$res"
+    exit 1
+fi
+printf '%s\n' "$res" | grep -E 'PASS|FAIL|TIMEOUT'
+printf '%s\n' "$res" | grep -Eq '^PASS \([0-9]+ cycles\)$'

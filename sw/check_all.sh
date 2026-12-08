@@ -31,3 +31,17 @@ echo "================ SUMMARY ================"
 printf '%-8s %-6s %-6s\n' "" "unit" "soc"
 for p in "${list[@]}"; do printf '%-8s %-6s %-6s\n' "$p" "$(status ${U[$p]})" "$(status ${S[$p]})"; done
 printf 'lint     %s\ncore     %s\n' "$(status $lint_rc)" "$(status $core_rc)"
+
+# Return failure if any check failed.
+rc=0
+if (( lint_rc != 0 || core_rc != 0 )); then
+    rc=1
+fi
+
+for p in "${list[@]}"; do
+    if (( U[$p] != 0 || S[$p] != 0 )); then
+        rc=1
+    fi
+done
+
+exit "$rc"
