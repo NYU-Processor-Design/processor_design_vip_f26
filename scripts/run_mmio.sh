@@ -14,7 +14,7 @@ SEED=${SEED:-1}
 UVM_HOME=${UVM_HOME:-$ROOT/build/uvm-core}
 TB=$ROOT/testbench/mmio_tb
 OUT=$ROOT/build/mmio/$SIM
-TESTS="mmio_smoke_test mmio_reset_test mmio_bit_bash_test"
+TESTS="mmio_smoke_test mmio_reset_test mmio_bit_bash_test mmio_isolation_test mmio_decode_test"
 mkdir -p "$OUT"
 
 build() {

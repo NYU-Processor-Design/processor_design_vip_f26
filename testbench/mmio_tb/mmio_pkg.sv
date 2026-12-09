@@ -17,4 +17,5 @@ package mmio_pkg;
     `include "tests/mmio_bus_seqs.sv"
     `include "tests/mmio_base_test.sv"
     `include "tests/mmio_reg_tests.sv"
+    `include "tests/mmio_bus_tests.sv"
 endpackage

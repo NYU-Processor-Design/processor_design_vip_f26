@@ -5,6 +5,7 @@ class mmio_base_test extends uvm_test;
     mmio_env        env;
     virtual mmio_if vif;
     int             max_cycles = 2_000_000;
+    protected uvm_reg by_addr[uvm_reg_addr_t];
 
     function new(string name, uvm_component parent);
         super.new(name, parent);
@@ -61,6 +62,26 @@ class mmio_base_test extends uvm_test;
     // the word address of register r in slot n, from the bus spec rather than the model
     function logic [20:0] word(int n, int r);
         return 21'(n * 32 + r);
+    endfunction
+
+    // the modelled register at register r of slot n, or null
+    function uvm_reg reg_at(int n, int r);
+        uvm_reg regs[$];
+        if (by_addr.size() == 0) begin
+            env.regmodel.get_registers(regs);
+            foreach (regs[i]) by_addr[regs[i].get_address()] = regs[i];
+        end
+        return by_addr.exists(n * 128 + r * 4) ? by_addr[n * 128 + r * 4] : null;
+    endfunction
+
+    function bit modelled(int n);
+        for (int r = 0; r < 32; r++) if (reg_at(n, r) != null) return 1;
+        return 0;
+    endfunction
+
+    // registers with side effects, which tests other than the core's own must not write
+    function bit side_effects(uvm_reg rg);
+        return uvm_resource_db#(bit)::get_by_name({"REG::", rg.get_full_name()}, "NO_REG_TESTS", 0) != null;
     endfunction
 
     task access(input bit write, input logic [20:0] addr, inout logic [31:0] data, input bit cs = 1);
