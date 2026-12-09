@@ -18,7 +18,7 @@ PROG       ?= build/isa/add
 # list in the PR that implements it.
 LINT_SKIP  :=
 
-.PHONY: all lint l1 table-check ci isa uvm-core spike l3-spike l3-build l3 l3-isa l3-progs l3-directed l3-random l3-cov clean
+.PHONY: all lint l1 table-check ci isa uvm-core spike l3-spike l3-build l3 l3-isa l3-progs l3-directed l3-random l3-cov mmio-build mmio clean
 
 all: lint l1 isa
 
@@ -104,6 +104,13 @@ l3-random: l3-build $(SPIKE) $(RVT_DIR)
 # functional coverage over the riscv-tests, directed and random programs (Verilator)
 l3-cov: l3-isa l3-directed
 	@SIM=$(SIM) TEST=$(TEST) scripts/run_l3.sh cov
+
+# MMIO subsystem UVM testbench: every test, or one with TEST=<name>
+mmio-build: $(if $(filter verilator,$(SIM)),$(UVM_DIR))
+	@SIM=$(SIM) UVM_HOME=$(abspath $(UVM_DIR)) scripts/run_mmio.sh build
+
+mmio: mmio-build
+	@SIM=$(SIM) TEST=$(TEST) scripts/run_mmio.sh $(if $(filter command line,$(origin TEST)),run,regress)
 
 clean:
 	rm -rf build
