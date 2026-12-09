@@ -23,6 +23,17 @@ function automatic rv_rel_e rv_relation(logic [31:0] a, logic [31:0] b);
     return a > b ? R_GT : R_GT_S_LT_U;
 endfunction
 
+// what kind of NOP an UNKNOWN instruction is
+typedef enum { N_UNDEFINED, N_ECALL, N_EBREAK, N_FENCE, N_FENCE_I, N_SYSTEM } rv_nop_e;
+
+function automatic rv_nop_e rv_nop_kind(logic [31:0] i);
+    if (i == 32'h0000_0073)                 return N_ECALL;
+    if (i == 32'h0010_0073)                 return N_EBREAK;
+    if (i[6:0] == 7'b0001111)               return i[14:12] == 3'b001 ? N_FENCE_I : N_FENCE;
+    if (i[6:0] == 7'b1110011)               return N_SYSTEM;
+    return N_UNDEFINED;
+endfunction
+
 class rv_coverage extends uvm_subscriber #(retire_txn);
     `uvm_component_utils(rv_coverage)
 
@@ -32,10 +43,19 @@ class rv_coverage extends uvm_subscriber #(retire_txn);
     rv_val_e    a, b;               // rs1, and rs2 or the immediate
     rv_rel_e    rel;
     logic [31:0] imm, target, addr;
-    bit         back, link, lsb, msb, io, top;
+    bit         back, link, lsb, msb, store, top;
+    rv_region_e rgn;
+    rv_nop_e    nop;
 
     covergroup cg_op;
         cp_op: coverpoint op { bins op[] = {[LUI:AND]}; }
+    endgroup
+
+    covergroup cg_nop;
+        cp_nop: coverpoint nop {
+            bins undefined = {N_UNDEFINED}; bins ecall = {N_ECALL}; bins ebreak = {N_EBREAK};
+            bins fence = {N_FENCE}; bins fence_i = {N_FENCE_I}; bins system = {N_SYSTEM};
+        }
     endgroup
 
     covergroup cg_reg;
@@ -101,7 +121,10 @@ class rv_coverage extends uvm_subscriber #(retire_txn);
             bins sb = {SB}; bins sh = {SH}; bins sw = {SW};
         }
         cp_imm:    coverpoint b { bins neg = {V_NEG, V_MINUS1, V_MINNEG}; bins zero = {V_ZERO}; bins pos = {V_POS, V_ONE, V_MAXPOS}; }
-        cp_io:     coverpoint op iff (io) { bins lw = {LW}; bins sw = {SW}; }   // I/O is word-only
+        cp_store:  coverpoint store { bins load = {0}; bins store = {1}; }
+        cp_region: coverpoint rgn { bins ram = {RGN_RAM}; bins io = {RGN_IO}; bins unmapped = {RGN_UNMAPPED}; }
+        cp_io:     coverpoint op iff (rgn == RGN_IO) { bins lw = {LW}; bins sw = {SW}; bins sb = {SB}; bins sh = {SH}; }   // SB, SH: ignored
+        x_region:  cross cp_store, cp_region;
         x_imm:     cross cp_op, cp_imm;
     endgroup
 
@@ -128,6 +151,7 @@ class rv_coverage extends uvm_subscriber #(retire_txn);
     function new(string name, uvm_component parent);
         super.new(name, parent);
         cg_op = new();
+        cg_nop = new();
         cg_reg = new();
         cg_alu = new();
         cg_shift = new();
@@ -144,7 +168,11 @@ class rv_coverage extends uvm_subscriber #(retire_txn);
     function void write(retire_txn t);
         rv_fmt_e fmt;
         op  = rv_decode(t.instr);
-        if (op == UNKNOWN) return;
+        if (op == UNKNOWN) begin
+            nop = rv_nop_kind(t.instr);
+            cg_nop.sample();
+            return;
+        end
         fmt = rv_format(op);
         rd  = t.instr[11:7];
         rs1 = t.instr[19:15];
@@ -162,7 +190,8 @@ class rv_coverage extends uvm_subscriber #(retire_txn);
         link  = rd != 0;
         lsb   = target[0];
         addr  = t.rs1_val + imm;
-        io    = addr[31:24] == 8'hC0;
+        rgn   = rv_region(addr);
+        store = fmt == FMT_S;
         msb   = op inside {LB, LBU} ? t.rd_val[7] : t.rd_val[15];
         top   = t.instr[31];
         cg_op.sample();
@@ -181,8 +210,8 @@ class rv_coverage extends uvm_subscriber #(retire_txn);
 
     function void report_phase(uvm_phase phase);
 `ifndef VERILATOR   // Verilator's get_coverage() always returns 0; use make l3-cov instead
-        `uvm_info("COV", $sformatf("op %0.1f%%  reg %0.1f%%  alu %0.1f%%  shift %0.1f%%  upper %0.1f%%  cmp %0.1f%%  branch %0.1f%%  jump %0.1f%%  mem %0.1f%% %0.1f%% %0.1f%% %0.1f%%",
-            cg_op.get_coverage(), cg_reg.get_coverage(), cg_alu.get_coverage(), cg_shift.get_coverage(),
+        `uvm_info("COV", $sformatf("op %0.1f%%  nop %0.1f%%  reg %0.1f%%  alu %0.1f%%  shift %0.1f%%  upper %0.1f%%  cmp %0.1f%%  branch %0.1f%%  jump %0.1f%%  mem %0.1f%% %0.1f%% %0.1f%% %0.1f%%",
+            cg_op.get_coverage(), cg_nop.get_coverage(), cg_reg.get_coverage(), cg_alu.get_coverage(), cg_shift.get_coverage(),
             cg_upper.get_coverage(), cg_cmp.get_coverage(), cg_branch.get_coverage(), cg_jump.get_coverage(), cg_mem.get_coverage(),
             cg_mem_byte.get_coverage(), cg_mem_half.get_coverage(), cg_load_ext.get_coverage()), UVM_LOW)
 `endif
