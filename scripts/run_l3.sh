@@ -4,7 +4,7 @@
 #           run:      one program (PROG)
 #           regress:  every program under PROGS, then a summary
 #           directed: every program under build/l3/progs, each <name> with its own test <name>_test
-#           cov:      merge the functional coverage of the last regress (Verilator)
+#           cov:      merge the functional coverage of the last regress and directed runs (Verilator)
 #   env:    SIM=verilator|xcelium|questa|vcs   TEST=riscv_test_isa   SEED=1
 #           PROG=<dir with instr.mem and data.mem>   (default build/isa/add, from make isa)
 #           PROGS=<dir of such dirs>                 (default build/isa)
@@ -97,6 +97,10 @@ cov() {
     [ "$SIM" = verilator ] || { echo "on $SIM, each sim.log reports its covergroups (COV); merge them with the simulator's coverage tool"; exit 2; }
     for d in "$PROGS"/*/; do
         [ -f "$OUT/$TEST/$(basename "$d")/coverage.dat" ] && files+=("$OUT/$TEST/$(basename "$d")/coverage.dat")
+    done
+    for d in "$ROOT"/build/l3/progs/*/; do
+        d=$(basename "$d")
+        [ -f "$OUT/${d}_test/$d/coverage.dat" ] && files+=("$OUT/${d}_test/$d/coverage.dat")
     done
     [ ${#files[@]} -gt 0 ] || { echo "no coverage under $OUT/$TEST; run regress first"; exit 2; }
     verilator_coverage --write "$OUT/coverage.dat" "${files[@]}" || exit 2

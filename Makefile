@@ -93,8 +93,8 @@ l3-progs: $(RVT_DIR)
 l3-directed: l3-build
 	@SIM=$(SIM) scripts/run_l3.sh directed
 
-# functional coverage over every riscv-tests image (Verilator)
-l3-cov: l3-isa
+# functional coverage over every riscv-tests image and directed program (Verilator)
+l3-cov: l3-isa l3-directed
 	@SIM=$(SIM) TEST=$(TEST) scripts/run_l3.sh cov
 
 clean:
