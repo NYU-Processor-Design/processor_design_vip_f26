@@ -13,7 +13,7 @@ Everything needed for the Verilator flow is open source. The testbench avoids th
 
 ## Running
 
-Programs come from `make isa`: each `build/isa/<test>/` holds an `instr.mem` and a `data.mem`.
+Programs come from `make isa`, each `build/isa/<test>/` holding an `instr.mem` and a `data.mem`, and from `make l3-progs` (the directed programs, in `build/l3/progs/`).
 
 ```sh
 make isa                                  # once; builds the riscv-tests images
@@ -21,7 +21,9 @@ make spike l3-spike                       # once; builds Spike, writes build/isa
 make l3                                   # riscv_test_isa on build/isa/add, Verilator
 make l3 PROG=build/isa/lw
 make l3-isa                               # every image in build/isa, then passed/failed counts
-make l3-cov                               # l3-isa, then the merged functional coverage and its holes
+make l3-progs                             # once; builds the directed programs
+make l3-directed                          # each directed program with its own test
+make l3-cov                               # l3-isa and l3-directed, then the merged functional coverage and its holes
 make l3 SIM=xcelium                       # or questa, vcs
 ```
 
@@ -29,7 +31,7 @@ make l3 SIM=xcelium                       # or questa, vcs
 
 Each run writes `build/l3/<sim>/<test>/<program>/sim.log` and prints `PASS` or `FAIL`. A run passes only if the simulator exits 0 **and** the log contains `TEST PASSED`. The log check is needed because a `UVM_FATAL` ends the run with a plain `$finish`, which exits 0.
 
-To run on a machine without a RISC-V compiler or Spike, copy `build/isa/` (with the traces) over from one that has them.
+To run on a machine without a RISC-V compiler or Spike, copy `build/isa/` (with the traces) and `build/l3/progs/` over from one that has them.
 
 ## Checking against Spike
 
@@ -39,6 +41,26 @@ To run on a machine without a RISC-V compiler or Spike, copy `build/isa/` (with 
 
 `make spike` builds Spike at a pinned commit with one change: its boot ROM moves from `0x1000` to `0x2000_0000`, out of our instruction memory.
 
+## Checkers
+
+Besides the program's own verdict and the Spike scoreboard, two checkers run in every test:
+
+* `nop_checker`: an undefined encoding, ECALL, EBREAK or FENCE asserts no register write and no memory access.
+* `io_checker`: the I/O bus carries exactly what the instructions ask for. SW to I/O is one write of `rs2` to `rs1 + imm`, LW from I/O is one read, and nothing else reaches the bus: no other instruction, no RAM or unmapped access, nothing while reset is held. LB/LH/LBU/LHU from I/O aren't checked, because the spec doesn't say what they do.
+
+## Directed tests
+
+Program `programs/<name>.S` runs with test `<name>_test`. The programs use the riscv-tests macros (`TEST_CASE`, `TEST_PASSFAIL`) with `sw/riscv_test.h`, and are built like the riscv-tests. They have no Spike trace: they test where this core differs from Spike (NOPs where Spike traps, unmapped addresses where Spike faults, I/O values Spike doesn't know).
+
+| Test | What it checks |
+| --- | --- |
+| `undef_test` | Undefined encodings (unknown opcodes, undefined `funct3` on loads, stores, branches and `jalr`, all zeros, all ones), ECALL, EBREAK, FENCE, FENCE.I and a CSR instruction write no register, touch no memory or I/O and don't jump |
+| `mem_map_test` | First and last RAM word and byte; one word past each end of RAM and further-out addresses read 0 and don't alias into RAM; unmapped loads of every size read 0 |
+| `io_bus_test` | LW returns values the test sets through the I/O agent; SW writes the register it addresses, also with a negative offset; SB and SH to I/O change nothing; RAM accesses stay off the bus |
+| `reset_test` | Reset while the program loops on I/O stores, with a store in flight: nothing reaches the bus during reset, the first instruction afterwards is at 0, and RAM keeps its contents |
+
+Encodings that differ from a defined instruction only in `funct7` bits other than bit 30 (for example `mul`) are left out of `undef_test`: `docs/control_table.csv` decodes them as that instruction.
+
 ## Functional coverage
 
 `rv_coverage` samples every retired instruction. Each covergroup is sampled only for the instructions it applies to, so every bin can be reached:
@@ -46,15 +68,16 @@ To run on a machine without a RISC-V compiler or Spike, copy `build/isa/` (with 
 | Covergroup | What it covers |
 | --- | --- |
 | `cg_op` | Each of the 37 instructions |
+| `cg_nop` | Each kind of NOP: undefined encoding, ECALL, EBREAK, FENCE, FENCE.I, other SYSTEM (CSR) |
 | `cg_reg` | Every register as `rd`, `rs1` and `rs2`; `rd = rs1` and `rs1 = rs2` |
 | `cg_alu` | Arithmetic, logic and compare instructions × corner values of each operand (zero, one, -1, most positive, most negative, other positive, other negative; immediates use their 12-bit corners) |
 | `cg_shift` | Shifts × the shifted value's corner, and × shift amount 0, 1, 2–30, 31 |
 | `cg_upper` | `lui` and `auipc` with the immediate's top bit clear and set |
 | `cg_cmp` | `slt*` and branches × how the operands compare: equal, less, greater, and the two cases where signed and unsigned comparison disagree |
 | `cg_branch`, `cg_jump` | Forward and backward branches and jumps, `jal`/`jalr` with and without a link, `jalr` targets with bit 0 set |
-| `cg_mem`, `cg_mem_byte`, `cg_mem_half`, `cg_load_ext` | Offset sign, I/O loads and stores, every aligned byte and halfword offset, and sign/zero extension of loaded bytes and halfwords |
+| `cg_mem`, `cg_mem_byte`, `cg_mem_half`, `cg_load_ext` | Offset sign; loads and stores to RAM, I/O and unmapped addresses; LW, SW and the ignored SB and SH to I/O; every aligned byte and halfword offset; sign/zero extension of loaded bytes and halfwords |
 
-`make l3-cov` merges the runs from the last `make l3-isa` with `verilator_coverage`, prints each covergroup and coverpoint, then lists the empty bins. The merged database and the full per-bin report go to `build/l3/verilator/`. `verilator_coverage --rank build/l3/verilator/riscv_test_isa/*/coverage.dat` shows which programs add coverage that no other program does.
+`make l3-cov` merges the runs from `make l3-isa` and `make l3-directed` with `verilator_coverage`, prints each covergroup and coverpoint, then lists the empty bins. The merged database and the full per-bin report go to `build/l3/verilator/`. `verilator_coverage --rank build/l3/verilator/riscv_test_isa/*/coverage.dat` shows which programs add coverage that no other program does.
 
 Verilator limits how covergroups can be written: a crossed coverpoint must name each bin (a `bins b[]` array that is crossed collapses into one bin), `binsof`/`intersect` in crosses are ignored, an enum coverpoint needs explicit bins (automatic bins cover every value of its width), and `get_coverage()` returns 0. On the other simulators each `sim.log` reports the covergroup percentages (`[COV]`); merge them with the simulator's own coverage tool.
 
@@ -76,6 +99,7 @@ Plusargs: `+UVM_TESTNAME=`, `+imem=`, `+dmem=`, `+spike_trace=`, `+max_cycles=` 
 | `if/io_if.sv` | The core's ports (including `reset`, driven by the test) and the I/O register bank that answers reads |
 | `if/retire_if.sv` | One retired instruction per cycle, from DUT internals; read by the monitors |
 | `rv_l3_pkg.sv` | The package that `include`s every class |
-| `env/` | `rv_isa` (RV32I decoder and disassembler), `rv_cfg` (interfaces and settings), `rv_env`, the retire and I/O agents (monitors; the I/O agent will also get a driver), `verdict_checker`, `spike_trace_reader`, `rv_scoreboard`, `rv_coverage` |
+| `env/` | `rv_isa` (RV32I decoder and disassembler), `rv_cfg` (interfaces and settings), `rv_env`, the retire agent (monitor) and the I/O agent (monitor, driver, sequencer), `verdict_checker`, `spike_trace_reader`, `rv_scoreboard`, `rv_coverage`, `nop_checker`, `io_checker`, and the I/O driver with `io_set_seq` |
 | `spike/core.dts` | Device tree for Spike: its defaults minus the UART that would overlap our RAM |
-| `tests/` | `rv_base_test` (config, env, reset, objection, timeout; ends at the verdict) and the tests above |
+| `programs/` | Directed test programs |
+| `tests/` | `rv_base_test` (config, env, reset, objection, timeout; ends at the verdict), `riscv_test_isa`, `error_test`, and the directed tests in `directed_tests.sv` |
