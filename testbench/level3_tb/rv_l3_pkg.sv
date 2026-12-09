@@ -9,6 +9,8 @@ package rv_l3_pkg;
     `include "env/retire_monitor.sv"
     `include "env/retire_agent.sv"
     `include "env/io_monitor.sv"
+    `include "env/io_driver.sv"
+    `include "env/io_seqs.sv"
     `include "env/io_agent.sv"
     `include "env/verdict_checker.sv"
     `include "env/spike_trace_reader.sv"
