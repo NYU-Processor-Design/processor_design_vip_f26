@@ -43,6 +43,115 @@ class mmio_slot_block extends uvm_reg_block;
     endfunction
 endclass
 
+// slot 0: 48-bit timer
+class timer_block extends mmio_slot_block;
+    `uvm_object_utils(timer_block)
+
+    mmio_reg count_lo, count_hi, ctrl;
+
+    function new(string name = "timer");
+        super.new(name);
+    endfunction
+
+    virtual function void build();
+        super.build();
+        count_lo = add_reg("count_lo", 0, 32, "RO", 0, 1, "NO_REG_TESTS");
+        count_hi = add_reg("count_hi", 1, 16, "RO", 0, 1, "NO_REG_TESTS");
+        ctrl     = add_reg("ctrl",     2,  1, "RW", 1, 0, "NO_REG_BIT_BASH_TEST");  // go; bit 1 (clear) reads 0
+    endfunction
+endclass
+
+// slot 1: UART
+class uart_block extends mmio_slot_block;
+    `uvm_object_utils(uart_block)
+
+    mmio_reg status, dvsr, tx, pop;
+
+    function new(string name = "uart");
+        super.new(name);
+    endfunction
+
+    virtual function void build();
+        super.build();
+        status = add_reg("status", 0, 10, "RO", 'h100, 1, "NO_REG_TESTS");  // {tx_full, rx_empty, rx_head}
+        dvsr   = add_reg("dvsr",   1, 11, "RW", 162);   // (25 MHz + 8*9600) / (16*9600) - 1
+        tx     = add_reg("tx",     2,  8, "WO", 0, 0, "NO_REG_TESTS");
+        pop    = add_reg("pop",    3,  1, "WO", 0, 0, "NO_REG_TESTS");
+    endfunction
+endclass
+
+// slot 2: GPIO
+class gpio_block extends mmio_slot_block;
+    `uvm_object_utils(gpio_block)
+
+    mmio_reg data_out, data_in, edge_flags;
+
+    function new(string name = "gpio");
+        super.new(name);
+    endfunction
+
+    virtual function void build();
+        super.build();
+        data_out   = add_reg("data_out",   0, `N_LED,        "RW",  0);
+        data_in    = add_reg("data_in",    1, `N_BTN+`N_SW,  "RO",  0, 1, "NO_REG_TESTS");
+        edge_flags = add_reg("edge_flags", 2, `N_BTN+`N_SW,  "W1C", 0, 1, "NO_REG_TESTS");
+    endfunction
+endclass
+
+// slot 3: SPI master
+class spi_block extends mmio_slot_block;
+    `uvm_object_utils(spi_block)
+
+    mmio_reg status, ss_n, tx, ctrl;
+
+    function new(string name = "spi");
+        super.new(name);
+    endfunction
+
+    virtual function void build();
+        super.build();
+        status = add_reg("status", 0,  9, "RO", 'h100, 1, "NO_REG_TESTS");   // {READY, rx byte}
+        ss_n   = add_reg("ss_n",   1, `N_SPI_SS, "RW", (1 << `N_SPI_SS) - 1);
+        tx     = add_reg("tx",     2,  8, "WO", 0, 0, "NO_REG_TESTS");      // starts a transfer
+        ctrl   = add_reg("ctrl",   3, 18, "RW", 12);                         // {CPHA, CPOL, dvsr}
+    endfunction
+endclass
+
+// slot 4: I2C master
+class i2c_block extends mmio_slot_block;
+    `uvm_object_utils(i2c_block)
+
+    mmio_reg status, dvsr, cmd;
+
+    function new(string name = "i2c");
+        super.new(name);
+    endfunction
+
+    virtual function void build();
+        super.build();
+        status = add_reg("status", 0, 10, "RO", 'h200, 1, "NO_REG_TESTS");  // {READY, ACK, rx byte}
+        dvsr   = add_reg("dvsr",   1, 16, "RW", 62);
+        cmd    = add_reg("cmd",    2, 11, "WO", 0, 0, "NO_REG_TESTS");      // {command, data}
+    endfunction
+endclass
+
+// slot 5: PWM, 8 channels
+class pwm_block extends mmio_slot_block;
+    `uvm_object_utils(pwm_block)
+
+    mmio_reg dvsr, duty[`N_PWM];
+
+    function new(string name = "pwm");
+        super.new(name);
+    endfunction
+
+    virtual function void build();
+        super.build();
+        dvsr = add_reg("dvsr", 0, 32, "RW", 97);   // (25 MHz + 128000) / 256000 - 1
+        foreach (duty[n]) duty[n] = add_reg($sformatf("duty%0d", n), 16 + n, 9, "RW", 0);
+    endfunction
+endclass
+
 // slot 6: four plain registers
 class scratch_block extends mmio_slot_block;
     `uvm_object_utils(scratch_block)
@@ -63,6 +172,12 @@ endclass
 class mmio_reg_model extends uvm_reg_block;
     `uvm_object_utils(mmio_reg_model)
 
+    // timer_block   timer;     // enable once fpro_timer is connected in fpro_mmio_sys
+    uart_block    uart;
+    gpio_block    gpio;
+    spi_block     spi;
+    i2c_block     i2c;
+    pwm_block     pwm;
     scratch_block scratch;
 
     function new(string name = "mmio");
@@ -71,8 +186,13 @@ class mmio_reg_model extends uvm_reg_block;
 
     virtual function void build();
         default_map = create_map("map", 0, 4, UVM_LITTLE_ENDIAN, 1);
-        scratch = scratch_block::type_id::create("scratch");
-        add_slot(scratch, `S6_SCRATCH);
+        // timer = timer_block::type_id::create("timer");      add_slot(timer, `S0_SYS_TIMER);
+        uart    = uart_block::type_id::create("uart");       add_slot(uart,    `S1_UART);
+        gpio    = gpio_block::type_id::create("gpio");       add_slot(gpio,    `S2_GPIO);
+        spi     = spi_block::type_id::create("spi");         add_slot(spi,     `S3_SPI);
+        i2c     = i2c_block::type_id::create("i2c");         add_slot(i2c,     `S4_I2C);
+        pwm     = pwm_block::type_id::create("pwm");         add_slot(pwm,     `S5_PWM);
+        scratch = scratch_block::type_id::create("scratch"); add_slot(scratch, `S6_SCRATCH);
         lock_model();
     endfunction
 
