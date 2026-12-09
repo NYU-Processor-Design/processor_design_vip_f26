@@ -8,3 +8,11 @@ class undef_test extends rv_base_test;
         super.new(name, parent);
     endfunction
 endclass
+
+class mem_map_test extends rv_base_test;
+    `uvm_component_utils(mem_map_test)
+
+    function new(string name, uvm_component parent);
+        super.new(name, parent);
+    endfunction
+endclass
