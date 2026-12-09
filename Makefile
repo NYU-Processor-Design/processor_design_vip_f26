@@ -18,7 +18,7 @@ PROG       ?= build/isa/add
 # list in the PR that implements it.
 LINT_SKIP  :=
 
-.PHONY: all lint l1 table-check ci isa uvm-core spike l3-spike l3-build l3 l3-isa l3-cov clean
+.PHONY: all lint l1 table-check ci isa uvm-core spike l3-spike l3-build l3 l3-isa l3-progs l3-directed l3-cov clean
 
 all: lint l1 isa
 
@@ -84,6 +84,14 @@ l3: l3-build
 # every riscv-tests image from make isa
 l3-isa: l3-build
 	@SIM=$(SIM) TEST=$(TEST) scripts/run_l3.sh regress
+
+# directed test programs (testbench/level3_tb/programs/*.S) into build/l3/progs; needs riscv64-unknown-elf-gcc
+l3-progs: $(RVT_DIR)
+	@scripts/build_progs.sh $(abspath $(RVT_DIR))
+
+# every directed program with its own test
+l3-directed: l3-build
+	@SIM=$(SIM) scripts/run_l3.sh directed
 
 # functional coverage over every riscv-tests image (Verilator)
 l3-cov: l3-isa

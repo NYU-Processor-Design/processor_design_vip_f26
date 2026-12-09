@@ -1,9 +1,10 @@
 #!/bin/bash
 # Build or run the level 3 UVM testbench on one simulator.
-#   usage:  scripts/run_l3.sh build|run|regress|cov
-#           run:     one program (PROG)
-#           regress: every program under PROGS, then a summary
-#           cov:     merge the functional coverage of the last regress (Verilator)
+#   usage:  scripts/run_l3.sh build|run|regress|directed|cov
+#           run:      one program (PROG)
+#           regress:  every program under PROGS, then a summary
+#           directed: every program under build/l3/progs, each <name> with its own test <name>_test
+#           cov:      merge the functional coverage of the last regress (Verilator)
 #   env:    SIM=verilator|xcelium|questa|vcs   TEST=riscv_test_isa   SEED=1
 #           PROG=<dir with instr.mem and data.mem>   (default build/isa/add, from make isa)
 #           PROGS=<dir of such dirs>                 (default build/isa)
@@ -78,10 +79,12 @@ run() {
     fi
 }
 
+# every program under $1; with a second argument, each program runs with its own test
 regress() {
     local pass=0 fail=0 failed="" d
-    for d in "$PROGS"/*/; do
+    for d in "$1"/*/; do
         [ -f "$d/instr.mem" ] || continue
+        [ -n "${2:-}" ] && TEST=$(basename "$d")_test
         if run "$d"; then pass=$((pass+1)); else fail=$((fail+1)); failed="$failed $(basename "$d")"; fi
     done
     echo "------------------------------"
@@ -115,9 +118,10 @@ cov() {
 }
 
 case $MODE in
-build)   build ;;
-run)     run "$PROG" ;;
-regress) regress ;;
-cov)     cov ;;
-*)       echo "usage: $0 build|run|regress|cov"; exit 2 ;;
+build)    build ;;
+run)      run "$PROG" ;;
+regress)  regress "$PROGS" ;;
+directed) regress "$ROOT/build/l3/progs" own ;;
+cov)      cov ;;
+*)        echo "usage: $0 build|run|regress|directed|cov"; exit 2 ;;
 esac
