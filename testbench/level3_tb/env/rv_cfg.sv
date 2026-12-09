@@ -1,3 +1,12 @@
+// Memory map, as in top's parameters: 16 KiB of RAM at 0x1000_0000, I/O wherever addr[31:24] is 0xC0
+typedef enum { RGN_RAM, RGN_IO, RGN_UNMAPPED } rv_region_e;
+
+function automatic rv_region_e rv_region(logic [31:0] addr);
+    if (addr[31:24] == 8'hC0)                           return RGN_IO;
+    if (addr >= 32'h1000_0000 && addr < 32'h1000_4000)  return RGN_RAM;
+    return RGN_UNMAPPED;
+endfunction
+
 // Settings for one run: interfaces from tb_top, the rest from plusargs.
 class rv_cfg extends uvm_object;
     `uvm_object_utils(rv_cfg)

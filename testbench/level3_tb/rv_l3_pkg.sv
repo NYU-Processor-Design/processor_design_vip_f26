@@ -15,6 +15,7 @@ package rv_l3_pkg;
     `include "env/rv_scoreboard.sv"
     `include "env/rv_coverage.sv"
     `include "env/nop_checker.sv"
+    `include "env/io_checker.sv"
     `include "env/rv_env.sv"
 
     `include "tests/rv_base_test.sv"

@@ -8,6 +8,7 @@ class rv_env extends uvm_env;
     rv_scoreboard   sb;
     rv_coverage     cov;
     nop_checker     nop;
+    io_checker      bus;
 
     function new(string name, uvm_component parent);
         super.new(name, parent);
@@ -23,8 +24,10 @@ class rv_env extends uvm_env;
         sb         = rv_scoreboard::type_id::create("sb", this);
         cov        = rv_coverage::type_id::create("cov", this);
         nop        = nop_checker::type_id::create("nop", this);
+        bus        = io_checker::type_id::create("bus", this);
         retire_agt.vif       = cfg.retire_vif;
         io_agt.vif           = cfg.io_vif;
+        bus.vif              = cfg.io_vif;
         verdict.verdict_addr = cfg.verdict_addr;
         if (cfg.spike_trace != "") begin
             sb.spike = spike_trace_reader::type_id::create("spike");
@@ -38,5 +41,7 @@ class rv_env extends uvm_env;
         retire_agt.ap.connect(sb.analysis_export);
         retire_agt.ap.connect(cov.analysis_export);
         retire_agt.ap.connect(nop.analysis_export);
+        retire_agt.ap.connect(bus.retire_export);
+        io_agt.ap.connect(bus.io_export);
     endfunction
 endclass
