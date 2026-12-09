@@ -1,16 +1,18 @@
 #!/bin/bash
-# Build the level 3 directed test programs, the same way make isa builds riscv-tests.
-#   testbench/level3_tb/programs/<name>.S  ->  build/l3/progs/<name>/instr.mem, data.mem
+# Build level 3 test programs, the same way make isa builds riscv-tests.
+#   $SRC/<name>.S  ->  $OUT/<name>/<name>.elf, instr.mem, data.mem
 #   usage: scripts/build_progs.sh <riscv-tests checkout>   (for test_macros.h)
+#   env:   SRC (default testbench/level3_tb/programs), OUT (default build/l3/progs)
 # needs: riscv64-unknown-elf-gcc, python3
 set -eu
 RVT=${1:?path to riscv-tests checkout}
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
+SRC=${SRC:-$ROOT/testbench/level3_tb/programs}
 OUT=${OUT:-$ROOT/build/l3/progs}
 CC=${CC:-riscv64-unknown-elf-gcc}
 OBJCOPY=${OBJCOPY:-riscv64-unknown-elf-objcopy}
 n=0
-for src in "$ROOT"/testbench/level3_tb/programs/*.S; do
+for src in "$SRC"/*.S; do
     t=$(basename "$src" .S)
     d=$OUT/$t
     mkdir -p "$d"

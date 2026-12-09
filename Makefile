@@ -18,7 +18,7 @@ PROG       ?= build/isa/add
 # list in the PR that implements it.
 LINT_SKIP  :=
 
-.PHONY: all lint l1 table-check ci isa uvm-core spike l3-spike l3-build l3 l3-isa l3-progs l3-directed l3-cov clean
+.PHONY: all lint l1 table-check ci isa uvm-core spike l3-spike l3-build l3 l3-isa l3-progs l3-directed l3-random l3-cov clean
 
 all: lint l1 isa
 
@@ -93,7 +93,15 @@ l3-progs: $(RVT_DIR)
 l3-directed: l3-build
 	@SIM=$(SIM) scripts/run_l3.sh directed
 
-# functional coverage over every riscv-tests image and directed program (Verilator)
+# SEEDS random programs: generate, compile, Spike traces, then run each against Spike
+SEEDS ?= 100
+l3-random: l3-build $(SPIKE) $(RVT_DIR)
+	@python3 scripts/gen_random.py --seeds $(SEEDS) --out build/l3/random_src
+	@SRC=build/l3/random_src OUT=$(CURDIR)/build/l3/random scripts/build_progs.sh $(abspath $(RVT_DIR))
+	@scripts/run_spike.sh build/l3/random/*/
+	@SIM=$(SIM) TEST=random_test PROGS=build/l3/random scripts/run_l3.sh regress
+
+# functional coverage over the riscv-tests, directed and random programs (Verilator)
 l3-cov: l3-isa l3-directed
 	@SIM=$(SIM) TEST=$(TEST) scripts/run_l3.sh cov
 
