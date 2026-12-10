@@ -79,7 +79,18 @@ module fpro_mmio_sys #(
     //   pins       : none
     // Then DELETE the placeholder lines below (they only keep the design
     // compiling while the core is missing).
-    assign slot_rd[`S0_SYS_TIMER] = `FPRO_UNUSED_RD;   // placeholder
+    
+    fpro_timer timer_slot0 (
+        .clk(clk),
+        .reset(reset),
+        .cs(slot_cs[`S0_SYS_TIMER]),
+        .read(mmio_rd),
+        .write(mmio_wr),
+        .addr(slot_addr),
+        .wr_data(mmio_wr_data),
+        .rd_data(slot_rd[`S0_SYS_TIMER])
+    );
+   // placeholder
     // <<< SLOT 0 TIMER
 
     // >>> SLOT 1 UART
