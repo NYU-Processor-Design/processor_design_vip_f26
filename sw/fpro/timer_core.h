@@ -22,6 +22,7 @@
 // over from 0xFFFFFFFF to 0 between your two reads, you get a value that is
 // wrong by 2^32. Read high, low, high again and retry if the two highs differ.
 // ======================== END OF SPECIFICATION ========================
+
 #ifndef TIMER_CORE_H
 #define TIMER_CORE_H
 
@@ -33,32 +34,44 @@ class TimerCore {
 public:
     enum { REG_LOW = 0, REG_HIGH = 1, REG_CTRL = 2 };
     enum { GO_MASK = 0x1, CLEAR_MASK = 0x2 };
-    constexpr explicit TimerCore(uint32_t base) : base_(base) {}
 
-    // Stop counting / continue counting.
-    void pause()  { /* TODO */ }
-    void resume() { /* TODO */ }
+    constexpr explicit TimerCore(uint32_t base)
+        : base_(base) {}
 
-    // Set the counter to 0 AND keep it running (one write: both bits).
-    void clear()  { /* TODO */ }
+    void pause() {
+        io_write(base_, REG_CTRL, 0);
+    }
 
-    // Current 48-bit tick count (see WATCH OUT above). Combine the halves as
-    // ((uint64_t)hi << 32) | lo.
+    void resume() {
+        io_write(base_, REG_CTRL, GO_MASK);
+    }
+
+    void clear() {
+        io_write(base_, REG_CTRL, GO_MASK | CLEAR_MASK);
+    }
+
     uint64_t read_tick() const {
-        return 0;   // TODO
+        uint32_t hi1, lo, hi2;
+
+        do {
+            hi1 = io_read(base_, REG_HIGH);
+            lo  = io_read(base_, REG_LOW);
+            hi2 = io_read(base_, REG_HIGH);
+        } while (hi1 != hi2);
+
+        return ((uint64_t)hi2 << 32) | lo;
     }
 
-    // Microseconds since the last clear: ticks / SYS_CLK_FREQ.
     uint64_t read_time_us() const {
-        return 0;   // TODO
+        return read_tick() / SYS_CLK_FREQ;
     }
 
-    // Busy-wait for `us` microseconds. Hint: compute the target tick count
-    // once (now + us * SYS_CLK_FREQ, as uint64_t), then loop until
-    // read_tick() reaches it. Don't divide inside the loop: it is slow on this
-    // CPU (no hardware divider).
     void sleep_us(uint32_t us) const {
-        (void)us;   // TODO
+        uint64_t start = read_tick();
+        uint64_t ticks = (uint64_t)us * SYS_CLK_FREQ;
+        const uint64_t mask = (1ULL << 48) - 1;
+
+        while (((read_tick() - start) & mask) < ticks) {}
     }
 
 private:
