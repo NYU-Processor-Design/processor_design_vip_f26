@@ -1,13 +1,5 @@
 +incdir+fpro
 +incdir+testbench/mmio_tb
-fpro/fpro_mmio_ctrl.sv
-fpro/fpro_scratch.sv
-fpro/fpro_gpio.sv
-fpro/fpro_uart.sv
-fpro/fpro_spi.sv
-fpro/fpro_i2c.sv
-fpro/fpro_pwm.sv
-fpro/fpro_mmio_sys.sv
 testbench/mmio_tb/mmio_if.sv
 testbench/mmio_tb/mmio_pkg.sv
 testbench/mmio_tb/tb_top.sv

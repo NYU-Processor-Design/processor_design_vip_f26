@@ -1,13 +1,4 @@
 +incdir+testbench/level3_tb
-src/alu.sv
-src/branch_decoder.sv
-src/control_unit.sv
-src/data_mem.sv
-src/instr_imm.sv
-src/instr_mem.sv
-src/load_align.sv
-src/reg_file.sv
-src/top.sv
 testbench/level3_tb/if/io_if.sv
 testbench/level3_tb/if/retire_if.sv
 testbench/level3_tb/rv_l3_pkg.sv

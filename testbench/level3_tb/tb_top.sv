@@ -43,7 +43,7 @@ module tb_top;
     end
 
     // UVM never sets the exit code, so do it here once the run is over.
-    // A UVM_FATAL still ends in a plain $finish (exit 0); run_l3.sh catches
+    // A UVM_FATAL still ends in a plain $finish (exit 0); run_uvm.sh catches
     // that by requiring "TEST PASSED" in the log.
     initial begin
         uvm_report_server rs;

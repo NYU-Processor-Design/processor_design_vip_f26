@@ -62,14 +62,14 @@ l3-spike: $(SPIKE)
 	@scripts/run_spike.sh
 
 l3-build: $(if $(filter verilator,$(SIM)),$(UVM_DIR))
-	@SIM=$(SIM) UVM_HOME=$(abspath $(UVM_DIR)) scripts/run_l3.sh build
+	@SIM=$(SIM) UVM_HOME=$(abspath $(UVM_DIR)) scripts/run_uvm.sh l3 build
 
 l3: l3-build
-	@SIM=$(SIM) TEST=$(TEST) PROG=$(PROG) scripts/run_l3.sh run
+	@SIM=$(SIM) TEST=$(TEST) PROG=$(PROG) scripts/run_uvm.sh l3 run
 
 # every riscv-tests image from make l3-progs
 l3-isa: l3-build
-	@SIM=$(SIM) TEST=$(TEST) scripts/run_l3.sh regress
+	@SIM=$(SIM) TEST=$(TEST) scripts/run_uvm.sh l3 regress
 
 # riscv-tests images into build/l3/isa, directed programs (testbench/level3_tb/programs/*.S) into build/l3/progs; needs riscv64-unknown-elf-gcc
 l3-progs: $(RVT_DIR)
@@ -78,7 +78,7 @@ l3-progs: $(RVT_DIR)
 
 # every directed program with its own test
 l3-directed: l3-build
-	@SIM=$(SIM) scripts/run_l3.sh directed
+	@SIM=$(SIM) scripts/run_uvm.sh l3 directed
 
 # SEEDS random programs: generate, compile, Spike traces, then run each against Spike
 SEEDS ?= 100
@@ -86,18 +86,18 @@ l3-random: l3-build $(SPIKE) $(RVT_DIR)
 	@python3 scripts/gen_random.py --seeds $(SEEDS) --out build/l3/random_src
 	@SRC=build/l3/random_src OUT=$(CURDIR)/build/l3/random scripts/build_progs.sh $(abspath $(RVT_DIR))
 	@scripts/run_spike.sh build/l3/random/*/
-	@SIM=$(SIM) TEST=random_test PROGS=build/l3/random scripts/run_l3.sh regress
+	@SIM=$(SIM) TEST=random_test PROGS=build/l3/random scripts/run_uvm.sh l3 regress
 
 # functional coverage over the riscv-tests, directed and random programs (Verilator)
 l3-cov: l3-isa l3-directed
-	@SIM=$(SIM) TEST=$(TEST) scripts/run_l3.sh cov
+	@SIM=$(SIM) TEST=$(TEST) scripts/run_uvm.sh l3 cov
 
 # MMIO subsystem UVM testbench: every test, or one with TEST=<name>
 mmio-build: $(if $(filter verilator,$(SIM)),$(UVM_DIR))
-	@SIM=$(SIM) UVM_HOME=$(abspath $(UVM_DIR)) scripts/run_mmio.sh build
+	@SIM=$(SIM) UVM_HOME=$(abspath $(UVM_DIR)) scripts/run_uvm.sh mmio build
 
 mmio: mmio-build
-	@SIM=$(SIM) TEST=$(TEST) scripts/run_mmio.sh $(if $(filter command line,$(origin TEST)),run,regress)
+	@SIM=$(SIM) TEST=$(TEST) scripts/run_uvm.sh mmio $(if $(filter file,$(origin TEST)),regress,run)
 
 # build outputs; the fetched and built tools in build/tools stay
 clean:

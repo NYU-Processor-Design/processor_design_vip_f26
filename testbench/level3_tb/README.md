@@ -31,13 +31,13 @@ make l3 SIM=xcelium                       # or questa, vcs
 
 Each run writes `build/l3/<sim>/<test>/<program>/sim.log` and prints `PASS` or `FAIL`. A run passes only if the simulator exits 0 **and** the log contains `TEST PASSED`. The log check is needed because a `UVM_FATAL` ends the run with a plain `$finish`, which exits 0.
 
-To run on a machine without a RISC-V compiler or Spike, copy `build/l3/isa/` (with the traces), `build/l3/progs/` and `build/l3/random/` over from one that has them, and use `scripts/run_l3.sh` directly (e.g. `TEST=random_test PROGS=build/l3/random scripts/run_l3.sh regress`).
+To run on a machine without a RISC-V compiler or Spike, copy `build/l3/isa/` (with the traces), `build/l3/progs/` and `build/l3/random/` over from one that has them, and use `scripts/run_uvm.sh l3` directly (e.g. `TEST=random_test PROGS=build/l3/random scripts/run_uvm.sh l3 regress`).
 
 ## Checking against Spike
 
 [Spike](https://github.com/riscv-software-src/riscv-isa-sim), the reference RISC-V simulator, runs each program before the simulation (`scripts/run_spike.sh`, with our memory map and `spike/core.dts`). `scripts/spike_trace.py` turns its commit log into `spike.trace`, one line per retired instruction. During the run, `rv_scoreboard` compares every instruction the core retires with the next line: PC, instruction word, register write, and store or load. The first mismatch is reported with the DUT and Spike versions and the instruction before it, and checking stops there.
 
-`run_l3.sh` passes `+spike_trace=` when a program has a `spike.trace`. Without one the run checks only the verdict, and the log says `Spike check off`.
+`run_uvm.sh` passes `+spike_trace=` when a program has a `spike.trace`. Without one the run checks only the verdict, and the log says `Spike check off`.
 
 `make spike` builds Spike at a pinned commit with one change: its boot ROM moves from `0x1000` to `0x2000_0000`, out of our instruction memory.
 
@@ -97,13 +97,13 @@ Verilator limits how covergroups can be written: a crossed coverpoint must name 
 | `random_test` | Runs one random program; only the Spike scoreboard and the checkers decide |
 | `error_test` | Same, then reports a deliberate `uvm_error`. Must end in `TEST FAILED` and a nonzero exit |
 
-Plusargs: `+UVM_TESTNAME=`, `+imem=`, `+dmem=`, `+spike_trace=`, `+max_cycles=` (default 200000), `+verbosity=LOW|MEDIUM|HIGH|FULL|DEBUG` (`HIGH` prints every retired instruction and I/O access).
+Plusargs: `+UVM_TESTNAME=`, `+imem=`, `+dmem=`, `+spike_trace=`, `+max_cycles=` (default 200000), `+verbosity=LOW|MEDIUM|HIGH|FULL|DEBUG` (`HIGH` prints every retired instruction and I/O access). Pass extra plusargs with `PLUSARGS=`, e.g. `make l3 PLUSARGS=+verbosity=HIGH`.
 
 ## Layout
 
 | Path | Purpose |
 | --- | --- |
-| `files.f` | Compile list, relative to the repo root. `run_l3.sh` turns it into absolute paths so every tool can run in `build/l3/<sim>/` |
+| `files.f` | Testbench compile list, relative to the repo root. `scripts/run_uvm.sh` puts the RTL from `sw/hdl_files.sh` in front of it and makes every path absolute, so each tool can run in `build/l3/<sim>/` |
 | `tb_top.sv` | Clock, DUT, interfaces, backdoor program load, `run_test()`, exit code. The only file that names DUT internals |
 | `if/io_if.sv` | The core's ports (including `reset`, driven by the test) and the I/O register bank that answers reads |
 | `if/retire_if.sv` | One retired instruction per cycle, from DUT internals; read by the monitors |

@@ -10,7 +10,7 @@ make mmio TEST=mmio_decode_test    # one test
 make mmio SIM=questa               # xcelium, questa or vcs instead of Verilator
 ```
 
-Verilator needs UVM from `make uvm-core` (fetched on first use). Each run writes `build/mmio/<sim>/<test>/sim.log` and prints `PASS` or `FAIL`; as in level 3, a run passes only if the simulator exits 0 and the log says `TEST PASSED`. `+verbosity=HIGH` logs every bus access.
+Verilator needs UVM from `make uvm-core` (fetched on first use). Each run writes `build/mmio/<sim>/<test>/sim.log` and prints `PASS` or `FAIL`; as in level 3, a run passes only if the simulator exits 0 and the log says `TEST PASSED`. `make mmio TEST=<name> PLUSARGS=+verbosity=HIGH` logs every bus access.
 
 ## Tests
 
@@ -33,7 +33,7 @@ When a test fails, the message names the register, e.g. `Register "mmio.spi.ctrl
 
 **Adding a core.** Write a block class like `pwm_block` (one `add_reg` per register: name, word offset, width, access, reset value), then create it and `add_slot` it in `mmio_reg_model::build()`. Until a slot has a block, `mmio_decode_test` expects it to read `FFFF_FFFF` and fails if it doesn't.
 
-**The timer.** `timer_block` is written but commented out in `mmio_reg_model`, because `fpro_mmio_sys` still has the placeholder in slot 0. Once `fpro_timer` is connected there, uncomment its two lines and add `fpro/fpro_timer.sv` to `files.f`.
+**The timer.** `timer_block` is written but commented out in `mmio_reg_model`, because `fpro_mmio_sys` still has the placeholder in slot 0. Once `fpro_timer` is connected there, uncomment its two lines; `fpro/fpro_timer.sv` is already compiled, from `sw/hdl_files.sh`.
 
 ## Layout
 
@@ -43,5 +43,5 @@ mmio_if.sv         the FPro bus and the GPIO inputs
 mmio_pkg.sv        package: includes everything below
 env/               transaction, driver, monitor, agent, adapter, register model, env
 tests/             base test, raw-access sequence, tests
-files.f            sources, relative to the repo root
+files.f            testbench sources, relative to the repo root; the RTL comes from sw/hdl_files.sh
 ```
