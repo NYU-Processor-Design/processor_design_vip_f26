@@ -57,7 +57,6 @@ Within unit and integration testing, there are three levels of testing which is 
 The same checks run locally and in CI (`.github/workflows/sim.yml`, on every push and pull request). They need Icarus Verilog, Verilator, g++, make, and Python 3; `make isa` also needs the RISC-V GCC (`gcc-riscv64-unknown-elf`).
 
 * `make lint`: lints each module in `src/` with `verilator -Wall`, then compiles everything with Icarus.
-	* Modules listed in `LINT_SKIP` in the `Makefile` are unfinished stubs: they still fail on errors, but warnings are not enforced. Remove your module from that list in the pull request that implements it.
 * `make l1`: runs every non-empty level 1 testbench in `testbench/level1_tb`. A test passes only if it prints `TEST PASSED`.
 	* `<module>_tb.sv` runs with Icarus.
 	* `<module>_tb.cpp` is built with Verilator against `src/<module>.sv`.
