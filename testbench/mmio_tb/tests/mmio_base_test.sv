@@ -19,19 +19,8 @@ class mmio_base_test extends uvm_test;
         env = mmio_env::type_id::create("env", this);
     endfunction
 
-    // +verbosity=LOW|MEDIUM|HIGH|FULL|DEBUG; +UVM_VERBOSITY needs UVM's C library
     function void start_of_simulation_phase(uvm_phase phase);
-        string v;
-        if (!$value$plusargs("verbosity=%s", v)) return;
-        case (v)
-            "NONE":   uvm_root::get().set_report_verbosity_level_hier(UVM_NONE);
-            "LOW":    uvm_root::get().set_report_verbosity_level_hier(UVM_LOW);
-            "MEDIUM": uvm_root::get().set_report_verbosity_level_hier(UVM_MEDIUM);
-            "HIGH":   uvm_root::get().set_report_verbosity_level_hier(UVM_HIGH);
-            "FULL":   uvm_root::get().set_report_verbosity_level_hier(UVM_FULL);
-            "DEBUG":  uvm_root::get().set_report_verbosity_level_hier(UVM_DEBUG);
-            default:  `uvm_warning("VERBOSITY", {"unknown +verbosity=", v})
-        endcase
+        apply_verbosity_plusarg();
     endfunction
 
     task run_phase(uvm_phase phase);

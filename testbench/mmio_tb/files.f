@@ -1,3 +1,4 @@
++incdir+testbench/common
 +incdir+fpro
 +incdir+testbench/mmio_tb
 testbench/mmio_tb/mmio_if.sv

@@ -1,6 +1,7 @@
 `include "uvm_macros.svh"
 package rv_l3_pkg;
     import uvm_pkg::*;
+    `include "uvm_verbosity.svh"
 
     `include "env/rv_isa.sv"
     `include "env/rv_cfg.sv"

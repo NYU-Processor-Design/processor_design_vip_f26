@@ -2,6 +2,7 @@
 `include "fpro_map.svh"
 package mmio_pkg;
     import uvm_pkg::*;
+    `include "uvm_verbosity.svh"
 
     localparam int CLK_NS    = 40;              // 25 MHz, the SoC clock
     localparam int SAMPLE_NS = CLK_NS/2 - 2;    // read data is taken 2 ns before the rising edge
