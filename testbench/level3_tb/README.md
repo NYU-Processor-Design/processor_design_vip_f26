@@ -16,16 +16,16 @@ Everything needed for the Verilator flow is open source. The testbench avoids th
 Each program is a directory holding an `instr.mem` and a `data.mem`: the riscv-tests images in `build/l3/isa/` (with their Spike traces), the directed programs in `build/l3/progs/` and the random ones in `build/l3/random/`. The targets below build them, and Spike, when they are missing or out of date.
 
 ```sh
-make l3                                   # riscv_test_isa on build/l3/isa/add, Verilator
-make l3 PROG=build/l3/isa/lw
-make l3-isa                               # every image in build/l3/isa, then passed/failed counts
-make l3-directed                          # each directed program with its own test
-make l3-random SEEDS=100                  # random programs, each checked against Spike
-make l3-cov                               # l3-isa and l3-directed (plus any random runs), then the merged coverage and its holes
+make l3                                   # every suite on Verilator: riscv-tests, directed, 20 random seeds
+make l3 SUITE=isa                         # one or more of: isa directed random
+make l3 SUITE=random SEEDS=1000 FIRST=5000
+make l3 PROG=build/l3/isa/lw              # one program (TEST=riscv_test_isa by default)
+make l3 PROG=build/l3/progs/undef TEST=undef_test
+make l3-cov                               # make l3, then the merged coverage and its holes
 make l3 SIM=xcelium                       # or questa, vcs
 ```
 
-`make l3` builds first. A Verilator build takes about a minute and is skipped when nothing has changed.
+Each suite prints passed/failed counts; `make l3` fails if any suite does. `make l3` builds the testbench first. A Verilator build takes about a minute and is skipped when nothing has changed.
 
 Each run writes `build/l3/<sim>/<test>/<program>/sim.log` and prints `PASS` or `FAIL`. A run passes only if the simulator exits 0 **and** the log contains `TEST PASSED`. The log check is needed because a `UVM_FATAL` ends the run with a plain `$finish`, which exits 0.
 
@@ -61,11 +61,11 @@ Encodings that differ from a defined instruction only in `funct7` bits other tha
 
 ## Random programs
 
-`scripts/gen_random.py` writes one program per seed (`build/l3/random_src/rand_<seed>.S`); `make l3-random` compiles them, runs Spike on each for its trace, and runs each with `random_test`. The programs check nothing themselves: the Spike scoreboard checks every instruction.
+`scripts/gen_random.py` writes one program per seed (`build/l3/random_src/rand_<seed>.S`); `make l3 SUITE=random` generates `SEEDS` of them starting at seed `FIRST`, compiles them, runs Spike on each for its trace, and runs each with `random_test`. The programs check nothing themselves: the Spike scoreboard checks every instruction.
 
 A program first gives every register a value, then runs about 1,500 instructions: all 37 instructions on all 31 registers, source operands often set to a corner value just before use, aligned loads and stores at random offsets in a block of random data, forward branches (often with equal operands), loops ending in each of the six branches, and forward and backward `jal`/`jalr` (sometimes with bit 0 of the target set). Every program ends: branches go forward, loops count down a register their body doesn't write, and a backward jump is only reached through a block that leaves forward. They leave out what this core does differently from Spike (undefined encodings, ECALL/EBREAK, I/O loads, unmapped addresses), which the directed tests cover.
 
-The same seed always gives the same program, so a failing seed can be rerun with `make l3 TEST=random_test PROG=build/l3/random/rand_<seed>`.
+The same seed always gives the same program, so a failing seed can be rerun on its own with `make l3 SUITE=random FIRST=<seed> SEEDS=1`.
 
 ## Functional coverage
 
@@ -83,7 +83,7 @@ The same seed always gives the same program, so a failing seed can be rerun with
 | `cg_branch`, `cg_jump` | Forward and backward branches and jumps, `jal`/`jalr` with and without a link, `jalr` targets with bit 0 set |
 | `cg_mem`, `cg_mem_byte`, `cg_mem_half`, `cg_load_ext` | Offset sign; loads and stores to RAM, I/O and unmapped addresses; LW, SW and the ignored SB and SH to I/O; every aligned byte and halfword offset; sign/zero extension of loaded bytes and halfwords |
 
-`make l3-cov` merges the runs from `make l3-isa`, `make l3-directed` and the last `make l3-random` with `verilator_coverage`, prints each covergroup and coverpoint, then lists the empty bins. The merged database and the full per-bin report go to `build/l3/verilator/`. `verilator_coverage --rank build/l3/verilator/riscv_test_isa/*/coverage.dat` shows which programs add coverage that no other program does.
+`make l3-cov` runs `make l3`, then merges its runs with `verilator_coverage`, prints each covergroup and coverpoint, then lists the empty bins. The merged database and the full per-bin report go to `build/l3/verilator/`. `verilator_coverage --rank build/l3/verilator/riscv_test_isa/*/coverage.dat` shows which programs add coverage that no other program does.
 
 Verilator limits how covergroups can be written: a crossed coverpoint must name each bin (a `bins b[]` array that is crossed collapses into one bin), `binsof`/`intersect` in crosses are ignored, an enum coverpoint needs explicit bins (automatic bins cover every value of its width), and `get_coverage()` returns 0. On the other simulators each `sim.log` reports the covergroup percentages (`[COV]`); merge them with the simulator's own coverage tool.
 

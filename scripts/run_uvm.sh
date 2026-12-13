@@ -8,7 +8,7 @@
 #           cov:      l3: merge the functional coverage of the riscv-tests, directed and random runs (Verilator)
 #   env:    SIM=verilator|xcelium|questa|vcs   TEST   SEED=1   JOBS=4 (Verilator build threads)
 #           PLUSARGS=<extra plusargs for every run>, e.g. +verbosity=HIGH
-#           PROG=<dir with instr.mem and data.mem>   (l3; default build/l3/isa/add, from make l3-progs)
+#           PROG=<dir with instr.mem and data.mem>   (l3; default build/l3/isa/add)
 #           PROGS=<dir of such dirs>                 (l3; default build/l3/isa)
 #           UVM_HOME=<uvm-core checkout>             (Verilator only; make uvm-core)
 set -u

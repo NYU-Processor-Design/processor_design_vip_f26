@@ -2,7 +2,7 @@
 # Run Spike on each program and write the expected trace for the level 3
 # scoreboard next to it, as spike.trace.
 #   usage:  scripts/run_spike.sh [program dir ...]   (default: every dir in build/l3/isa)
-#           each dir holds <name>.elf, as written by make l3-progs
+#           each dir holds <name>.elf, as written by scripts/build_progs.sh
 #   env:    SPIKE=<spike binary> (default build/tools/spike/bin/spike, from make spike)
 set -u
 ROOT=$(cd "$(dirname "$0")/.." && pwd)

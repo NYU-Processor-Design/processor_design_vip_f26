@@ -11,10 +11,9 @@ SPIKE_REV  := ef932cb19348358eab0add5f82e71fe14e2d306a
 SPIKE      := build/tools/spike/bin/spike
 SIM        ?= verilator
 TEST       ?= riscv_test_isa
-PROG       ?= build/l3/isa/add
 RVT_SKIP   := fence_i ma_data
 
-.PHONY: all lint l1 table-check ci isa uvm-core spike l3-build l3 l3-isa l3-directed l3-random l3-cov mmio-build mmio clean distclean
+.PHONY: all lint l1 table-check ci isa uvm-core spike l3-build l3-random-progs l3 l3-cov mmio-build mmio clean distclean
 
 all: lint l1 isa
 
@@ -75,28 +74,33 @@ $(L3_DIRECTED): scripts/build_progs.sh $(wildcard testbench/level3_tb/programs/*
 l3-build: $(if $(filter verilator,$(SIM)),$(UVM_DIR))
 	@SIM=$(SIM) UVM_HOME=$(abspath $(UVM_DIR)) scripts/run_uvm.sh l3 build
 
-l3: l3-build $(L3_ISA) $(L3_DIRECTED)
-	@SIM=$(SIM) TEST=$(TEST) PROG=$(PROG) scripts/run_uvm.sh l3 run
-
-# every riscv-tests image
-l3-isa: l3-build $(L3_ISA)
-	@SIM=$(SIM) TEST=$(TEST) scripts/run_uvm.sh l3 regress
-
-# every directed program with its own test
-l3-directed: l3-build $(L3_DIRECTED)
-	@SIM=$(SIM) scripts/run_uvm.sh l3 directed
-
-# SEEDS random programs: generate, compile, Spike traces, then run each against Spike
-SEEDS ?= 100
-l3-random: l3-build $(SPIKE) | $(RVT_DIR)
+# random programs: SEEDS of them from seed FIRST, each with its Spike trace, in build/l3/random
+l3-random-progs: $(SPIKE) | $(RVT_DIR)
 	@rm -rf build/l3/random_src build/l3/random
-	@python3 scripts/gen_random.py --seeds $(SEEDS) --out build/l3/random_src
+	@python3 scripts/gen_random.py --seeds $(SEEDS) --first $(FIRST) --out build/l3/random_src
 	@SRC=build/l3/random_src OUT=$(CURDIR)/build/l3/random scripts/build_progs.sh $(abspath $(RVT_DIR))
 	@scripts/run_spike.sh build/l3/random/*/
-	@SIM=$(SIM) TEST=random_test PROGS=build/l3/random scripts/run_uvm.sh l3 regress
 
-# functional coverage over the riscv-tests, directed and random programs (Verilator)
-l3-cov: l3-isa l3-directed
+# level 3 UVM testbench: every suite in SUITE, or one run with PROG=<program dir> (and TEST=)
+SUITE ?= isa directed random
+SEEDS ?= 20
+FIRST ?= 1
+want = $(if $(filter $(1),$(SUITE)),$(2))
+
+ifdef PROG
+l3: l3-build $(L3_ISA) $(L3_DIRECTED)
+	@SIM=$(SIM) TEST=$(TEST) PROG=$(PROG) scripts/run_uvm.sh l3 run
+else
+l3: l3-build $(call want,isa,$(L3_ISA)) $(call want,directed,$(L3_DIRECTED)) $(call want,random,l3-random-progs)
+	@rc=0; \
+	$(call want,isa,SIM=$(SIM) TEST=$(TEST) scripts/run_uvm.sh l3 regress || rc=1;) \
+	$(call want,directed,SIM=$(SIM) scripts/run_uvm.sh l3 directed || rc=1;) \
+	$(call want,random,SIM=$(SIM) TEST=random_test PROGS=build/l3/random scripts/run_uvm.sh l3 regress || rc=1;) \
+	exit $$rc
+endif
+
+# make l3, then the merged functional coverage and its holes (Verilator)
+l3-cov: l3
 	@SIM=$(SIM) TEST=$(TEST) scripts/run_uvm.sh l3 cov
 
 # MMIO subsystem UVM testbench: every test, or one with TEST=<name>
