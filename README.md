@@ -54,7 +54,7 @@ Within unit and integration testing, there are three levels of testing which is 
 
 ### Running the Checks
 
-The same checks run locally and in CI (`.github/workflows/sim.yml`, on every push and pull request). They need Icarus Verilog, Verilator, g++, make, and Python 3; `make isa` also needs the RISC-V GCC (`gcc-riscv64-unknown-elf`).
+The same checks run locally and in CI (`.github/workflows/sim.yml`, on every push and pull request). They need Icarus Verilog, Verilator, g++, make, and Python 3; `make isa`, `make l3` and `make soc` also need the RISC-V GCC (`gcc-riscv64-unknown-elf`), and `make l3` needs `dtc` for Spike.
 
 * `make lint`: lints each module in `src/` with `verilator -Wall`, then compiles everything with Icarus.
 * `make l1`: runs every non-empty level 1 testbench in `testbench/level1_tb`. A test passes only if it prints `TEST PASSED`.
@@ -63,5 +63,12 @@ The same checks run locally and in CI (`.github/workflows/sim.yml`, on every pus
 	* Logs and waveforms go to `build/l1/` (`<testbench file>.log` and `<testbench file>.vcd`).
 * `make table-check`: fails if `testbench/common/control_table.svh` is out of date with `docs/control_table.csv`; run `python3 scripts/gen_control_table.py` to regenerate it.
 * `make isa`: runs the official riscv-tests rv32ui suite on `testbench/integration-test/core_tb.sv`. The first run fetches riscv-tests at the commit pinned in the `Makefile` into `build/tools/riscv-tests`; pass `RVT_DIR=<path>` to use an existing checkout instead.
-* `make ci`: runs lint, level 1, and the table check, in that order. CI runs this and `make isa` as two separate jobs.
+* `make l3`: the level 3 UVM testbench on `top`, every retired instruction checked against Spike: the riscv-tests, the directed programs and 20 random programs. `SUITE=isa|directed|random` picks suites, `SEEDS=` and `FIRST=` the random seeds, `PROG=` (with `TEST=`) one program. The first run fetches UVM and builds Spike into `build/tools/`. See `testbench/level3_tb/README.md`.
+* `make l3-cov`: `make l3`, then the merged functional coverage and its holes.
+* `make mmio`: the UVM testbench for `fpro_mmio_sys`, with a register model of the peripheral registers; `TEST=<name>` runs one test. See `testbench/mmio_tb/README.md`.
+* `make soc`: the peripheral unit and SoC tests (`sw/check_all.sh`); `PERIPHERALS=` picks which.
+* `make ci`: runs lint, level 1, and the table check, in that order. CI runs this, `make isa` and the peripheral tests as separate jobs.
+* `make check`: everything above; `make -k check` keeps going after a failure.
 * `make` (or `make all`): runs lint, level 1, and `make isa`.
+* `make clean` removes the build outputs and keeps the fetched and built tools in `build/tools/`; `make distclean` removes those too.
+* The UVM targets take `SIM=xcelium|questa|vcs` for a commercial simulator (Verilator is the default and the one CI uses) and `PLUSARGS=` for extra plusargs, e.g. `PLUSARGS=+verbosity=HIGH`.
