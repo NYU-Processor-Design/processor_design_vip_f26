@@ -13,15 +13,14 @@ Everything needed for the Verilator flow is open source. The testbench avoids th
 
 ## Running
 
-Programs come from `make isa`, each `build/isa/<test>/` holding an `instr.mem` and a `data.mem`, and from `make l3-progs` (the directed programs, in `build/l3/progs/`).
+Programs come from `make l3-progs`, each directory holding an `instr.mem` and a `data.mem`: the riscv-tests images in `build/l3/isa/` and the directed programs in `build/l3/progs/`.
 
 ```sh
-make isa                                  # once; builds the riscv-tests images
-make spike l3-spike                       # once; builds Spike, writes build/isa/*/spike.trace
-make l3                                   # riscv_test_isa on build/isa/add, Verilator
-make l3 PROG=build/isa/lw
-make l3-isa                               # every image in build/isa, then passed/failed counts
-make l3-progs                             # once; builds the directed programs
+make l3-progs                             # once; builds the riscv-tests images and the directed programs
+make spike l3-spike                       # once; builds Spike, writes build/l3/isa/*/spike.trace
+make l3                                   # riscv_test_isa on build/l3/isa/add, Verilator
+make l3 PROG=build/l3/isa/lw
+make l3-isa                               # every image in build/l3/isa, then passed/failed counts
 make l3-directed                          # each directed program with its own test
 make l3-random SEEDS=100                  # random programs, each checked against Spike
 make l3-cov                               # l3-isa and l3-directed (plus any random runs), then the merged coverage and its holes
@@ -32,7 +31,7 @@ make l3 SIM=xcelium                       # or questa, vcs
 
 Each run writes `build/l3/<sim>/<test>/<program>/sim.log` and prints `PASS` or `FAIL`. A run passes only if the simulator exits 0 **and** the log contains `TEST PASSED`. The log check is needed because a `UVM_FATAL` ends the run with a plain `$finish`, which exits 0.
 
-To run on a machine without a RISC-V compiler or Spike, copy `build/isa/` (with the traces), `build/l3/progs/` and `build/l3/random/` over from one that has them, and use `scripts/run_l3.sh` directly (e.g. `TEST=random_test PROGS=build/l3/random scripts/run_l3.sh regress`).
+To run on a machine without a RISC-V compiler or Spike, copy `build/l3/isa/` (with the traces), `build/l3/progs/` and `build/l3/random/` over from one that has them, and use `scripts/run_l3.sh` directly (e.g. `TEST=random_test PROGS=build/l3/random scripts/run_l3.sh regress`).
 
 ## Checking against Spike
 

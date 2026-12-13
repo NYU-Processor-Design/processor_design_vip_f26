@@ -1,8 +1,8 @@
 #!/bin/bash
-# Build level 3 test programs, the same way make isa builds riscv-tests.
+# Build test programs into the memory images the level 3 testbench loads.
 #   $SRC/<name>.S  ->  $OUT/<name>/<name>.elf, instr.mem, data.mem
 #   usage: scripts/build_progs.sh <riscv-tests checkout>   (for test_macros.h)
-#   env:   SRC (default testbench/level3_tb/programs), OUT (default build/l3/progs)
+#   env:   SRC (default testbench/level3_tb/programs), OUT (default build/l3/progs), SKIP (names to leave out)
 # needs: riscv64-unknown-elf-gcc, python3
 set -eu
 RVT=${1:?path to riscv-tests checkout}
@@ -14,6 +14,7 @@ OBJCOPY=${OBJCOPY:-riscv64-unknown-elf-objcopy}
 n=0
 for src in "$SRC"/*.S; do
     t=$(basename "$src" .S)
+    case " ${SKIP:-} " in *" $t "*) continue;; esac
     d=$OUT/$t
     mkdir -p "$d"
     $CC -march=rv32i -mabi=ilp32 -mno-relax -mcmodel=medany -static -nostdlib -nostartfiles \

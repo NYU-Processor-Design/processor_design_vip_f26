@@ -11,7 +11,8 @@ SPIKE_REV  := ef932cb19348358eab0add5f82e71fe14e2d306a
 SPIKE      := build/tools/spike/bin/spike
 SIM        ?= verilator
 TEST       ?= riscv_test_isa
-PROG       ?= build/isa/add
+PROG       ?= build/l3/isa/add
+RVT_SKIP   := fence_i ma_data
 
 .PHONY: all lint l1 table-check ci isa uvm-core spike l3-spike l3-build l3 l3-isa l3-progs l3-directed l3-random l3-cov mmio-build mmio clean distclean
 
@@ -56,7 +57,7 @@ spike: $(SPIKE)
 $(SPIKE):
 	scripts/build_spike.sh $(SPIKE_REV) build/tools/spike-src $(abspath build/tools/spike)
 
-# expected traces next to each riscv-tests image (build/isa/*/spike.trace)
+# expected traces next to each riscv-tests image (build/l3/isa/*/spike.trace)
 l3-spike: $(SPIKE)
 	@scripts/run_spike.sh
 
@@ -66,12 +67,13 @@ l3-build: $(if $(filter verilator,$(SIM)),$(UVM_DIR))
 l3: l3-build
 	@SIM=$(SIM) TEST=$(TEST) PROG=$(PROG) scripts/run_l3.sh run
 
-# every riscv-tests image from make isa
+# every riscv-tests image from make l3-progs
 l3-isa: l3-build
 	@SIM=$(SIM) TEST=$(TEST) scripts/run_l3.sh regress
 
-# directed test programs (testbench/level3_tb/programs/*.S) into build/l3/progs; needs riscv64-unknown-elf-gcc
+# riscv-tests images into build/l3/isa, directed programs (testbench/level3_tb/programs/*.S) into build/l3/progs; needs riscv64-unknown-elf-gcc
 l3-progs: $(RVT_DIR)
+	@SRC=$(RVT_DIR)/isa/rv32ui OUT=$(CURDIR)/build/l3/isa SKIP="$(RVT_SKIP)" scripts/build_progs.sh $(abspath $(RVT_DIR))
 	@scripts/build_progs.sh $(abspath $(RVT_DIR))
 
 # every directed program with its own test

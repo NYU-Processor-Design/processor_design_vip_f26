@@ -1,8 +1,8 @@
 #!/bin/bash
 # Run Spike on each program and write the expected trace for the level 3
 # scoreboard next to it, as spike.trace.
-#   usage:  scripts/run_spike.sh [program dir ...]   (default: every dir in build/isa)
-#           each dir holds <name>.elf, as written by make isa
+#   usage:  scripts/run_spike.sh [program dir ...]   (default: every dir in build/l3/isa)
+#           each dir holds <name>.elf, as written by make l3-progs
 #   env:    SPIKE=<spike binary> (default build/tools/spike/bin/spike, from make spike)
 set -u
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
@@ -16,7 +16,7 @@ mkdir -p "$(dirname "$DTB")" && dtc -q -I dts -O dtb -o "$DTB" "$ROOT/testbench/
 OPTS="--isa=rv32i --no-dm --dtb=$DTB --pc=0 --log-commits --instructions=200000
       -m0x0:0x8000,0x10000000:0x4000,0xC0000000:0x1000"
 
-[ $# -gt 0 ] || set -- "$ROOT"/build/isa/*/
+[ $# -gt 0 ] || set -- "$ROOT"/build/l3/isa/*/
 ok=0; bad=0
 for d in "$@"; do
     d=${d%/}; name=$(basename "$d"); elf=$d/$name.elf

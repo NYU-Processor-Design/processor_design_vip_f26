@@ -6,8 +6,8 @@
 #           directed: every program under build/l3/progs, each <name> with its own test <name>_test
 #           cov:      merge the functional coverage of the riscv-tests, directed and random runs (Verilator)
 #   env:    SIM=verilator|xcelium|questa|vcs   TEST=riscv_test_isa   SEED=1
-#           PROG=<dir with instr.mem and data.mem>   (default build/isa/add, from make isa)
-#           PROGS=<dir of such dirs>                 (default build/isa)
+#           PROG=<dir with instr.mem and data.mem>   (default build/l3/isa/add, from make l3-progs)
+#           PROGS=<dir of such dirs>                 (default build/l3/isa)
 #           UVM_HOME=<uvm-core checkout>             (Verilator only; make uvm-core)
 set -u
 MODE=${1:?build or run}
@@ -15,8 +15,8 @@ ROOT=$(cd "$(dirname "$0")/.." && pwd)
 SIM=${SIM:-verilator}
 TEST=${TEST:-riscv_test_isa}
 SEED=${SEED:-1}
-PROG=${PROG:-$ROOT/build/isa/add}
-PROGS=${PROGS:-$ROOT/build/isa}
+PROG=${PROG:-$ROOT/build/l3/isa/add}
+PROGS=${PROGS:-$ROOT/build/l3/isa}
 UVM_HOME=${UVM_HOME:-$ROOT/build/tools/uvm-core}
 L3=$ROOT/testbench/level3_tb
 OUT=$ROOT/build/l3/$SIM
