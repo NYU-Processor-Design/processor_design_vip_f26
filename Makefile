@@ -3,17 +3,17 @@ MODULES    := $(basename $(notdir $(SRC)))
 TABLE_GEN  := scripts/gen_control_table.py
 RVT_REPO   := https://github.com/riscv-software-src/riscv-tests.git
 RVT_REV    := 3df703cd52d5f0d8224e3c50bf03c6cb70efff98
-RVT_DIR    := build/riscv-tests
+RVT_DIR    := build/tools/riscv-tests
 UVM_REPO   := https://github.com/accellera-official/uvm-core.git
 UVM_REV    := 78c06547a2a0a29b3dc9dcafae62b75b2ff61544
-UVM_DIR    := build/uvm-core
+UVM_DIR    := build/tools/uvm-core
 SPIKE_REV  := ef932cb19348358eab0add5f82e71fe14e2d306a
-SPIKE      := build/spike/bin/spike
+SPIKE      := build/tools/spike/bin/spike
 SIM        ?= verilator
 TEST       ?= riscv_test_isa
 PROG       ?= build/isa/add
 
-.PHONY: all lint l1 table-check ci isa uvm-core spike l3-spike l3-build l3 l3-isa l3-progs l3-directed l3-random l3-cov mmio-build mmio clean
+.PHONY: all lint l1 table-check ci isa uvm-core spike l3-spike l3-build l3 l3-isa l3-progs l3-directed l3-random l3-cov mmio-build mmio clean distclean
 
 all: lint l1 isa
 
@@ -54,7 +54,7 @@ $(UVM_DIR):
 spike: $(SPIKE)
 
 $(SPIKE):
-	scripts/build_spike.sh $(SPIKE_REV) build/spike-src $(abspath build/spike)
+	scripts/build_spike.sh $(SPIKE_REV) build/tools/spike-src $(abspath build/tools/spike)
 
 # expected traces next to each riscv-tests image (build/isa/*/spike.trace)
 l3-spike: $(SPIKE)
@@ -97,5 +97,9 @@ mmio-build: $(if $(filter verilator,$(SIM)),$(UVM_DIR))
 mmio: mmio-build
 	@SIM=$(SIM) TEST=$(TEST) scripts/run_mmio.sh $(if $(filter command line,$(origin TEST)),run,regress)
 
+# build outputs; the fetched and built tools in build/tools stay
 clean:
+	rm -rf $(filter-out build/tools,$(wildcard build/*))
+
+distclean:
 	rm -rf build

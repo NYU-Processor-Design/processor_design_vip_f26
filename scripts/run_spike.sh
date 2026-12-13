@@ -3,13 +3,13 @@
 # scoreboard next to it, as spike.trace.
 #   usage:  scripts/run_spike.sh [program dir ...]   (default: every dir in build/isa)
 #           each dir holds <name>.elf, as written by make isa
-#   env:    SPIKE=<spike binary> (default build/spike/bin/spike, from make spike)
+#   env:    SPIKE=<spike binary> (default build/tools/spike/bin/spike, from make spike)
 set -u
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
-SPIKE=${SPIKE:-$ROOT/build/spike/bin/spike}
-DTB=$ROOT/build/spike/core.dtb
+SPIKE=${SPIKE:-$ROOT/build/tools/spike/bin/spike}
+DTB=$ROOT/build/l3/core.dtb
 [ -x "$SPIKE" ] || { echo "no spike at $SPIKE; run make spike"; exit 2; }
-dtc -q -I dts -O dtb -o "$DTB" "$ROOT/testbench/level3_tb/spike/core.dts" || exit 2
+mkdir -p "$(dirname "$DTB")" && dtc -q -I dts -O dtb -o "$DTB" "$ROOT/testbench/level3_tb/spike/core.dts" || exit 2
 
 # our memory map: instruction memory, data RAM, I/O. --pc=0 starts at our
 # reset vector and skips Spike's boot ROM; --no-dm removes the debug module at 0x0.

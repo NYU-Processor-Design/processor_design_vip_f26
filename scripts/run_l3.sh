@@ -17,7 +17,7 @@ TEST=${TEST:-riscv_test_isa}
 SEED=${SEED:-1}
 PROG=${PROG:-$ROOT/build/isa/add}
 PROGS=${PROGS:-$ROOT/build/isa}
-UVM_HOME=${UVM_HOME:-$ROOT/build/uvm-core}
+UVM_HOME=${UVM_HOME:-$ROOT/build/tools/uvm-core}
 L3=$ROOT/testbench/level3_tb
 OUT=$ROOT/build/l3/$SIM
 mkdir -p "$OUT"
