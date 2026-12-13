@@ -14,7 +14,7 @@ TEST       ?= riscv_test_isa
 PROG       ?= build/l3/isa/add
 RVT_SKIP   := fence_i ma_data
 
-.PHONY: all lint l1 table-check ci isa uvm-core spike l3-spike l3-build l3 l3-isa l3-progs l3-directed l3-random l3-cov mmio-build mmio clean distclean
+.PHONY: all lint l1 table-check ci isa uvm-core spike l3-build l3 l3-isa l3-directed l3-random l3-cov mmio-build mmio clean distclean
 
 all: lint l1 isa
 
@@ -57,32 +57,39 @@ spike: $(SPIKE)
 $(SPIKE):
 	scripts/build_spike.sh $(SPIKE_REV) build/tools/spike-src $(abspath build/tools/spike)
 
-# expected traces next to each riscv-tests image (build/l3/isa/*/spike.trace)
-l3-spike: $(SPIKE)
-	@scripts/run_spike.sh
+# level 3 programs, rebuilt when their sources or tools change; needs riscv64-unknown-elf-gcc and dtc
+# riscv-tests images in build/l3/isa, each with the Spike trace the scoreboard checks against
+L3_ISA      := build/l3/isa/.stamp
+# directed programs (testbench/level3_tb/programs/*.S) in build/l3/progs
+L3_DIRECTED := build/l3/progs/.stamp
+
+$(L3_ISA): $(SPIKE) scripts/build_progs.sh scripts/run_spike.sh scripts/spike_trace.py testbench/level3_tb/spike/core.dts | $(RVT_DIR)
+	@SRC=$(RVT_DIR)/isa/rv32ui OUT=$(CURDIR)/build/l3/isa SKIP="$(RVT_SKIP)" scripts/build_progs.sh $(abspath $(RVT_DIR))
+	@scripts/run_spike.sh build/l3/isa/*/
+	@touch $@
+
+$(L3_DIRECTED): scripts/build_progs.sh $(wildcard testbench/level3_tb/programs/*) | $(RVT_DIR)
+	@scripts/build_progs.sh $(abspath $(RVT_DIR))
+	@touch $@
 
 l3-build: $(if $(filter verilator,$(SIM)),$(UVM_DIR))
 	@SIM=$(SIM) UVM_HOME=$(abspath $(UVM_DIR)) scripts/run_uvm.sh l3 build
 
-l3: l3-build
+l3: l3-build $(L3_ISA) $(L3_DIRECTED)
 	@SIM=$(SIM) TEST=$(TEST) PROG=$(PROG) scripts/run_uvm.sh l3 run
 
-# every riscv-tests image from make l3-progs
-l3-isa: l3-build
+# every riscv-tests image
+l3-isa: l3-build $(L3_ISA)
 	@SIM=$(SIM) TEST=$(TEST) scripts/run_uvm.sh l3 regress
 
-# riscv-tests images into build/l3/isa, directed programs (testbench/level3_tb/programs/*.S) into build/l3/progs; needs riscv64-unknown-elf-gcc
-l3-progs: $(RVT_DIR)
-	@SRC=$(RVT_DIR)/isa/rv32ui OUT=$(CURDIR)/build/l3/isa SKIP="$(RVT_SKIP)" scripts/build_progs.sh $(abspath $(RVT_DIR))
-	@scripts/build_progs.sh $(abspath $(RVT_DIR))
-
 # every directed program with its own test
-l3-directed: l3-build
+l3-directed: l3-build $(L3_DIRECTED)
 	@SIM=$(SIM) scripts/run_uvm.sh l3 directed
 
 # SEEDS random programs: generate, compile, Spike traces, then run each against Spike
 SEEDS ?= 100
-l3-random: l3-build $(SPIKE) $(RVT_DIR)
+l3-random: l3-build $(SPIKE) | $(RVT_DIR)
+	@rm -rf build/l3/random_src build/l3/random
 	@python3 scripts/gen_random.py --seeds $(SEEDS) --out build/l3/random_src
 	@SRC=build/l3/random_src OUT=$(CURDIR)/build/l3/random scripts/build_progs.sh $(abspath $(RVT_DIR))
 	@scripts/run_spike.sh build/l3/random/*/

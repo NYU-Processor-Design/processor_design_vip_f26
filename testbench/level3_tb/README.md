@@ -13,11 +13,9 @@ Everything needed for the Verilator flow is open source. The testbench avoids th
 
 ## Running
 
-Programs come from `make l3-progs`, each directory holding an `instr.mem` and a `data.mem`: the riscv-tests images in `build/l3/isa/` and the directed programs in `build/l3/progs/`.
+Each program is a directory holding an `instr.mem` and a `data.mem`: the riscv-tests images in `build/l3/isa/` (with their Spike traces), the directed programs in `build/l3/progs/` and the random ones in `build/l3/random/`. The targets below build them, and Spike, when they are missing or out of date.
 
 ```sh
-make l3-progs                             # once; builds the riscv-tests images and the directed programs
-make spike l3-spike                       # once; builds Spike, writes build/l3/isa/*/spike.trace
 make l3                                   # riscv_test_isa on build/l3/isa/add, Verilator
 make l3 PROG=build/l3/isa/lw
 make l3-isa                               # every image in build/l3/isa, then passed/failed counts
