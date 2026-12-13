@@ -13,7 +13,7 @@ SIM        ?= verilator
 TEST       ?= riscv_test_isa
 RVT_SKIP   := fence_i ma_data
 
-.PHONY: all lint l1 table-check ci isa uvm-core spike l3-build l3-random-progs l3 l3-cov mmio-build mmio clean distclean
+.PHONY: all lint l1 table-check ci isa uvm-core spike l3-build l3-random-progs l3 l3-cov mmio-build mmio soc check clean distclean
 
 all: lint l1 isa
 
@@ -109,6 +109,14 @@ mmio-build: $(if $(filter verilator,$(SIM)),$(UVM_DIR))
 
 mmio: mmio-build
 	@SIM=$(SIM) TEST=$(TEST) scripts/run_uvm.sh mmio $(if $(filter file,$(origin TEST)),regress,run)
+
+# peripheral unit and SoC tests (sw/check_all.sh); the timer joins when it is finished
+PERIPHERALS ?= gpio pwm i2c uart spi
+soc:
+	@sw/check_all.sh $(PERIPHERALS)
+
+# everything above; make -k check runs the rest after a failure
+check: ci isa l3 mmio soc
 
 # build outputs; the fetched and built tools in build/tools stay
 clean:
