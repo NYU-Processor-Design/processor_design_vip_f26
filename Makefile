@@ -111,7 +111,7 @@ mmio: mmio-build
 	@SIM=$(SIM) TEST=$(TEST) scripts/run_uvm.sh mmio $(if $(filter file,$(origin TEST)),regress,run)
 
 # peripheral unit and SoC tests (sw/check_all.sh); the timer joins when it is finished
-PERIPHERALS ?= gpio pwm i2c uart spi
+PERIPHERALS ?= gpio pwm i2c uart spi timer
 soc:
 	@sw/check_all.sh $(PERIPHERALS)
 

@@ -172,7 +172,7 @@ endclass
 class mmio_reg_model extends uvm_reg_block;
     `uvm_object_utils(mmio_reg_model)
 
-    // timer_block   timer;     // enable once fpro_timer is connected in fpro_mmio_sys
+    timer_block   timer;
     uart_block    uart;
     gpio_block    gpio;
     spi_block     spi;
@@ -186,7 +186,7 @@ class mmio_reg_model extends uvm_reg_block;
 
     virtual function void build();
         default_map = create_map("map", 0, 4, UVM_LITTLE_ENDIAN, 1);
-        // timer = timer_block::type_id::create("timer");      add_slot(timer, `S0_SYS_TIMER);
+        timer = timer_block::type_id::create("timer");      add_slot(timer, `S0_SYS_TIMER);
         uart    = uart_block::type_id::create("uart");       add_slot(uart,    `S1_UART);
         gpio    = gpio_block::type_id::create("gpio");       add_slot(gpio,    `S2_GPIO);
         spi     = spi_block::type_id::create("spi");         add_slot(spi,     `S3_SPI);
