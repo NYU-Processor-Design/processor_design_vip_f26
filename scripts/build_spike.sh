@@ -19,7 +19,7 @@ sed -i 's/^#define DEFAULT_RSTVEC     0x00001000$/#define DEFAULT_RSTVEC     0x2
 grep -q 'DEFAULT_RSTVEC     0x20000000' "$SRC/riscv/platform.h" || { echo "boot ROM patch did not apply"; exit 1; }
 
 mkdir -p "$SRC/build" && cd "$SRC/build"
-[ -f Makefile ] || ../configure -q --prefix="$PREFIX" --without-boost
+[ -f Makefile ] || ../configure -q --prefix="$PREFIX" --without-boost --without-boost-asio --without-boost-regex
 make -s -j"$(nproc)"
 make -s install
 echo "spike installed in $PREFIX/bin"
