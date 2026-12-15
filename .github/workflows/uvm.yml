@@ -1,0 +1,30 @@
+name: UVM Verification
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  uvm:
+    runs-on: ubuntu-24.04
+    container: verilator/verilator:v5.052
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: |
+          apt-get update -o Acquire::Retries=3
+          apt-get install -y --no-install-recommends \
+            gcc-riscv64-unknown-elf \
+            binutils-riscv64-unknown-elf \
+            device-tree-compiler \
+            python3 git ca-certificates
+
+      - name: Level 3 UVM verification and coverage
+        run: make l3-cov
+
+      - name: MMIO UVM verification
+        run: make mmio
