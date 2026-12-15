@@ -42,7 +42,8 @@ module data_mem #(
         endcase
 	end
 
-	always_ff @(posedge clk) begin
+	// plain always, not always_ff: the initial block above also writes mem
+	always @(posedge clk) begin
         if (MemWrite) begin
             if (byte_en[0]) mem[word_addr][7:0]   <= write_data[7:0];
             if (byte_en[1]) mem[word_addr][15:8]  <= write_data[15:8];
