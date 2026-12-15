@@ -42,7 +42,6 @@
 module fpro_timer (
     input  logic        clk,
     input  logic        reset,
-    // slot interface (FPro bus)
     input  logic        cs,
     input  logic        read,
     input  logic        write,
@@ -50,12 +49,35 @@ module fpro_timer (
     input  logic [31:0] wr_data,
     output logic [31:0] rd_data
 );
-    // TODO: 48-bit counter and the go bit (R1, R2)
 
-    // TODO: CTRL write decoding: go and the one-shot clear (R3, R4)
+    logic [47:0] count;
+    logic go;
+    logic ctrl_write;
 
-    // TODO: read multiplexer (R5)
+    assign ctrl_write = cs && write && (addr == 5'd2);
 
-    // ---- placeholder so the project compiles: DELETE it as you implement ----
-    assign rd_data = '0;
+    always_ff @(posedge clk) begin
+        if (reset) begin
+            count <= 48'd0;
+            go <= 1'b1;
+        end else begin
+            if (ctrl_write)
+                go <= wr_data[0];
+
+            if (ctrl_write && wr_data[1])
+                count <= 48'd0;
+            else if (go)
+                count <= count + 48'd2;
+        end
+    end
+
+    always_comb begin
+        case (addr)
+            5'd0: rd_data = count[31:0];
+            5'd1: rd_data = {16'b0, count[47:32]};
+            5'd2: rd_data = {31'b0, go};
+            default: rd_data = 32'd0;
+        endcase
+    end
+
 endmodule
