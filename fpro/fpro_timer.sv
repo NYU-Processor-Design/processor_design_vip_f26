@@ -67,7 +67,7 @@ module fpro_timer (
             if (ctrl_write && wr_data[1])
                 count <= 48'd0;
             else if (go)
-                count <= count + 48'd2;
+                count <= count + 48'd1;
         end
     end
 
