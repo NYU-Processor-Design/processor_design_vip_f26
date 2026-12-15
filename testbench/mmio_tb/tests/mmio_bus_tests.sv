@@ -42,7 +42,6 @@ class mmio_decode_test extends mmio_base_test;
         uvm_status_e st;
         logic [31:0] d, exp;
         for (int n = 0; n < 64; n++) begin
-            if (n == `S0_SYS_TIMER && !modelled(n)) continue;   // the placeholder until the timer is connected
             for (int r = 0; r < 32; r++) begin
                 if (reg_at(n, r) != null) continue;             // the model checks those
                 exp = modelled(n) ? 32'h0 : `FPRO_UNUSED_RD;

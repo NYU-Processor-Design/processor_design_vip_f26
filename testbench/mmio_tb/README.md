@@ -33,7 +33,7 @@ When a test fails, the message names the register, e.g. `Register "mmio.spi.ctrl
 
 **Adding a core.** Write a block class like `pwm_block` (one `add_reg` per register: name, word offset, width, access, reset value), then create it and `add_slot` it in `mmio_reg_model::build()`. Until a slot has a block, `mmio_decode_test` expects it to read `FFFF_FFFF` and fails if it doesn't.
 
-**The timer.** `timer_block` is written but commented out in `mmio_reg_model`, because `fpro_mmio_sys` still has the placeholder in slot 0. Once `fpro_timer` is connected there, uncomment its two lines; `fpro/fpro_timer.sv` is already compiled, from `sw/hdl_files.sh`.
+**The timer.** Slot 0 models the 48-bit timer, including its count and control registers.
 
 ## Layout
 
